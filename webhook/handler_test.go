@@ -26,6 +26,16 @@ const samplePayload = `{
 	}
 }`
 
+// newTestHandler builds a handler, failing the test if construction errors.
+func newTestHandler(t *testing.T, secret string, opts ...HandlerOption) *Handler {
+	t.Helper()
+	h, err := NewHandler(secret, opts...)
+	if err != nil {
+		t.Fatalf("NewHandler: %v", err)
+	}
+	return h
+}
+
 // signedRequest builds a POST carrying a correctly signed body.
 func signedRequest(t *testing.T, body, secret string) *http.Request {
 	t.Helper()
@@ -36,7 +46,7 @@ func signedRequest(t *testing.T, body, secret string) *http.Request {
 
 func TestHandlerDispatchesTypedEvent(t *testing.T) {
 	var got Event
-	h := NewHandler(testSecret)
+	h := newTestHandler(t, testSecret)
 	h.On(EventMessageReceived, func(ctx context.Context, e Event) error {
 		got = e
 		return nil
@@ -74,8 +84,36 @@ func TestHandlerDispatchesTypedEvent(t *testing.T) {
 	}
 }
 
+// An unset secret env var used to build a handler that 401s every delivery.
+// The dispatcher suspends a webhook after ten consecutive failures, so the typo
+// became an outage with nothing to diagnose it by. Fail at construction instead.
+func TestNewHandlerRejectsEmptySecret(t *testing.T) {
+	h, err := NewHandler("")
+	if err == nil {
+		t.Fatal("NewHandler(\"\") returned nil error, want an error")
+	}
+	if h != nil {
+		t.Errorf("handler = %+v, want nil", h)
+	}
+	if !strings.Contains(err.Error(), "secret") {
+		t.Errorf("error = %q, want it to name the missing secret", err)
+	}
+}
+
+func TestNewHandlerAppliesOptions(t *testing.T) {
+	h := newTestHandler(t, testSecret, WithMaxBodyBytes(64))
+	if h.maxBodyBytes != 64 {
+		t.Errorf("maxBodyBytes = %d, want 64", h.maxBodyBytes)
+	}
+	// A non-positive cap is ignored, leaving the default in place.
+	def := newTestHandler(t, testSecret, WithMaxBodyBytes(0))
+	if def.maxBodyBytes != DefaultMaxBodyBytes {
+		t.Errorf("maxBodyBytes = %d, want the %d default", def.maxBodyBytes, DefaultMaxBodyBytes)
+	}
+}
+
 func TestHandlerRejectsNonPost(t *testing.T) {
-	h := NewHandler(testSecret)
+	h := newTestHandler(t, testSecret)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/webhooks/omnistream", nil))
 	if rec.Code != http.StatusMethodNotAllowed {
@@ -85,7 +123,7 @@ func TestHandlerRejectsNonPost(t *testing.T) {
 
 func TestHandlerRejectsBadSignatureWithoutParsing(t *testing.T) {
 	called := false
-	h := NewHandler(testSecret)
+	h := newTestHandler(t, testSecret)
 	h.OnAny(func(ctx context.Context, e Event) error {
 		called = true
 		return nil
@@ -106,7 +144,7 @@ func TestHandlerRejectsBadSignatureWithoutParsing(t *testing.T) {
 }
 
 func TestHandlerRejectsMissingSignature(t *testing.T) {
-	h := NewHandler(testSecret)
+	h := newTestHandler(t, testSecret)
 	req := httptest.NewRequest(http.MethodPost, "/webhooks/omnistream", strings.NewReader(samplePayload))
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -117,7 +155,7 @@ func TestHandlerRejectsMissingSignature(t *testing.T) {
 
 func TestHandlerAcceptsPreviousSignatureDuringRotation(t *testing.T) {
 	called := false
-	h := NewHandler("old-secret")
+	h := newTestHandler(t, "old-secret")
 	h.OnAny(func(ctx context.Context, e Event) error {
 		called = true
 		return nil
@@ -140,7 +178,7 @@ func TestHandlerAcceptsPreviousSignatureDuringRotation(t *testing.T) {
 
 func TestHandlerRejectsOversizedBody(t *testing.T) {
 	big := strings.Repeat("x", 200)
-	h := NewHandler(testSecret, WithMaxBodyBytes(64))
+	h := newTestHandler(t, testSecret, WithMaxBodyBytes(64))
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, signedRequest(t, big, testSecret))
 	if rec.Code != http.StatusRequestEntityTooLarge {
@@ -150,7 +188,7 @@ func TestHandlerRejectsOversizedBody(t *testing.T) {
 
 func TestHandlerRejectsInvalidJSON(t *testing.T) {
 	body := `{"event_type": `
-	h := NewHandler(testSecret)
+	h := newTestHandler(t, testSecret)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, signedRequest(t, body, testSecret))
 	if rec.Code != http.StatusBadRequest {
@@ -159,7 +197,7 @@ func TestHandlerRejectsInvalidJSON(t *testing.T) {
 }
 
 func TestHandlerReturns500OnCallbackError(t *testing.T) {
-	h := NewHandler(testSecret)
+	h := newTestHandler(t, testSecret)
 	h.On(EventMessageReceived, func(ctx context.Context, e Event) error {
 		return errors.New("downstream unavailable")
 	})
@@ -174,7 +212,7 @@ func TestHandlerReturns500OnCallbackError(t *testing.T) {
 // will auto-suspend the webhook after ten of them.
 func TestHandlerAcceptsUnknownEventType(t *testing.T) {
 	body := `{"event_type":"conversation.snoozed","timestamp":"2026-08-03T07:00:00Z","data":{"conversation_id":"c1","contact_id":"k1"}}`
-	h := NewHandler(testSecret)
+	h := newTestHandler(t, testSecret)
 	h.On(EventMessageReceived, func(ctx context.Context, e Event) error {
 		t.Error("the message.received callback ran for a different event type")
 		return nil
@@ -188,7 +226,7 @@ func TestHandlerAcceptsUnknownEventType(t *testing.T) {
 
 func TestHandlerOnAnyReceivesUnregisteredTypes(t *testing.T) {
 	var seen EventType
-	h := NewHandler(testSecret)
+	h := newTestHandler(t, testSecret)
 	h.OnAny(func(ctx context.Context, e Event) error {
 		seen = e.Type
 		return nil
@@ -204,7 +242,7 @@ func TestHandlerOnAnyReceivesUnregisteredTypes(t *testing.T) {
 // A registered type-specific handler takes precedence over OnAny.
 func TestHandlerPrefersSpecificOverAny(t *testing.T) {
 	specific, fallback := false, false
-	h := NewHandler(testSecret)
+	h := newTestHandler(t, testSecret)
 	h.On(EventMessageReceived, func(ctx context.Context, e Event) error {
 		specific = true
 		return nil

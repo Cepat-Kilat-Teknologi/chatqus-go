@@ -242,7 +242,10 @@ For a full endpoint, use `webhook.Handler`, which verifies, decodes, and
 dispatches to typed callbacks:
 
 ```go
-h := webhook.NewHandler(webhookSecret)
+h, err := webhook.NewHandler(webhookSecret)
+if err != nil {
+    log.Fatal(err) // an empty secret is rejected here, not at delivery time
+}
 
 h.On(webhook.EventMessageReceived, func(ctx context.Context, e webhook.Event) error {
     if e.Data.Message == nil {
@@ -263,6 +266,11 @@ handler, including ones this SDK version does not know about. An unhandled
 event still gets acknowledged with `204`, not rejected, so a new event type
 never trips the dispatcher's failure-based suspension. `WithMaxBodyBytes`
 caps the body size accepted by `NewHandler` (default 1 MiB).
+
+`NewHandler` returns an error for an empty secret rather than a handler that
+rejects every delivery: `Verify` fails closed without a secret, and the
+dispatcher suspends a webhook after ten consecutive failures — so a typo in an
+environment variable would otherwise be a silent, self-inflicted outage.
 
 See `examples/receive_webhook` for a runnable server and
 `examples/send_message` for a runnable client call.

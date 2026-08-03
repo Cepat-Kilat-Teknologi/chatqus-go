@@ -12,12 +12,13 @@ import (
 )
 
 func main() {
-	secret := os.Getenv("OMNISTREAM_WEBHOOK_SECRET")
-	if secret == "" {
-		log.Fatal("OMNISTREAM_WEBHOOK_SECRET is required")
+	// NewHandler rejects an empty secret, so an unset environment variable is
+	// caught here rather than 401-ing every delivery until the dispatcher
+	// suspends the webhook.
+	h, err := webhook.NewHandler(os.Getenv("OMNISTREAM_WEBHOOK_SECRET"))
+	if err != nil {
+		log.Fatalf("build handler: %v", err)
 	}
-
-	h := webhook.NewHandler(secret)
 
 	h.On(webhook.EventMessageReceived, func(ctx context.Context, e webhook.Event) error {
 		if e.Data.Message == nil {

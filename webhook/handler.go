@@ -44,7 +44,15 @@ func WithMaxBodyBytes(n int64) HandlerOption {
 //
 // The handler checks both the primary and previous-secret signature headers,
 // so a server-side secret rotation needs no change here.
-func NewHandler(secret string, opts ...HandlerOption) *Handler {
+//
+// An empty secret is an error, not a handler that rejects everything: Verify
+// fails closed on an unset secret, and the dispatcher suspends a webhook after
+// ten consecutive failures, so a typo in an environment variable would take the
+// integration down with no diagnostic anywhere.
+func NewHandler(secret string, opts ...HandlerOption) (*Handler, error) {
+	if secret == "" {
+		return nil, errors.New("webhook: secret must not be empty")
+	}
 	h := &Handler{
 		secret:       secret,
 		maxBodyBytes: DefaultMaxBodyBytes,
@@ -53,7 +61,7 @@ func NewHandler(secret string, opts ...HandlerOption) *Handler {
 	for _, opt := range opts {
 		opt(h)
 	}
-	return h
+	return h, nil
 }
 
 // On registers a callback for one event type, replacing any previous callback

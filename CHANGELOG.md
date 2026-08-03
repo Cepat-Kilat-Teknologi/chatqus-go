@@ -23,5 +23,6 @@ Initial release.
 - `BaseURL` accessor, so callers can build the absolute URL `Do` requires
 - Typed errors with `errors.As` support and status predicates
 - Webhook signature verification with secret-rotation support, plus an
-  `http.Handler` that dispatches typed events
+  `http.Handler` that dispatches typed events. `webhook.NewHandler` returns an
+  error for an empty secret rather than silently rejecting every delivery
 - Zero dependencies
