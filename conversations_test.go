@@ -75,6 +75,21 @@ func TestConversationsList(t *testing.T) {
 	}
 }
 
+func TestConversationsListPropagatesError(t *testing.T) {
+	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`{"error":{"message":"api key revoked","code":401}}`))
+	})
+
+	convs, err := c.Conversations.List(context.Background(), nil)
+	if !IsAuthError(err) {
+		t.Errorf("err = %v, want a 401 APIError", err)
+	}
+	if convs != nil {
+		t.Errorf("convs = %+v, want nil", convs)
+	}
+}
+
 func TestConversationsGetEscapesID(t *testing.T) {
 	var gotPath string
 	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
@@ -87,6 +102,21 @@ func TestConversationsGetEscapesID(t *testing.T) {
 	}
 	if gotPath != "/api/conversations/a%2Fb" {
 		t.Errorf("path = %q, want the id path-escaped", gotPath)
+	}
+}
+
+func TestConversationsGetPropagatesError(t *testing.T) {
+	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"error":{"message":"conversation not found","code":404}}`))
+	})
+
+	conv, err := c.Conversations.Get(context.Background(), "missing")
+	if !IsNotFound(err) {
+		t.Errorf("err = %v, want a 404 APIError", err)
+	}
+	if conv != nil {
+		t.Errorf("conv = %+v, want nil", conv)
 	}
 }
 
@@ -106,6 +136,21 @@ func TestConversationsMessages(t *testing.T) {
 	}
 	if !page.HasMore || page.NextCursor == nil || *page.NextCursor != "abc" {
 		t.Errorf("page = %+v, want has_more with next_cursor abc", page)
+	}
+}
+
+func TestConversationsMessagesPropagatesError(t *testing.T) {
+	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = w.Write([]byte(`{"error":{"message":"rate limit exceeded","code":429}}`))
+	})
+
+	page, err := c.Conversations.Messages(context.Background(), "c1", nil)
+	if !IsRateLimited(err) {
+		t.Errorf("err = %v, want a 429 APIError", err)
+	}
+	if page != nil {
+		t.Errorf("page = %+v, want nil", page)
 	}
 }
 
@@ -130,5 +175,20 @@ func TestConversationsSendMessage(t *testing.T) {
 	}
 	if text, ok := msg.Text(); !ok || text != "halo" {
 		t.Errorf("msg.Text() = (%q, %v), want (\"halo\", true)", text, ok)
+	}
+}
+
+func TestConversationsSendMessagePropagatesError(t *testing.T) {
+	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		_, _ = w.Write([]byte(`{"error":{"message":"outside the 24-hour customer service window; a template is required","code":422}}`))
+	})
+
+	msg, err := c.Conversations.SendMessage(context.Background(), "c1", TextMessage("halo"))
+	if !IsValidationError(err) {
+		t.Errorf("err = %v, want a 422 APIError", err)
+	}
+	if msg != nil {
+		t.Errorf("msg = %+v, want nil", msg)
 	}
 }

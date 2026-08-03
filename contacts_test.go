@@ -37,3 +37,18 @@ func TestContactsList(t *testing.T) {
 		t.Errorf("contacts = %+v, want one contact tagged vip", contacts)
 	}
 }
+
+func TestContactsListPropagatesError(t *testing.T) {
+	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		_, _ = w.Write([]byte(`{"error":{"message":"tag exceeds 64 characters","code":422}}`))
+	})
+
+	contacts, err := c.Contacts.List(context.Background(), &ContactListParams{Tag: "way-too-long-to-be-a-real-tag-value"})
+	if !IsValidationError(err) {
+		t.Errorf("err = %v, want a 422 APIError", err)
+	}
+	if contacts != nil {
+		t.Errorf("contacts = %+v, want nil", contacts)
+	}
+}

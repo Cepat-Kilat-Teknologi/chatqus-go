@@ -37,3 +37,18 @@ func TestTemplatesList(t *testing.T) {
 		t.Errorf("tpls = %+v, want one template named halo", tpls)
 	}
 }
+
+func TestTemplatesListPropagatesError(t *testing.T) {
+	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"error":{"message":"needs templates.view","code":403}}`))
+	})
+
+	tpls, err := c.Templates.List(context.Background(), nil)
+	if !IsForbidden(err) {
+		t.Errorf("err = %v, want a 403 APIError", err)
+	}
+	if tpls != nil {
+		t.Errorf("tpls = %+v, want nil", tpls)
+	}
+}

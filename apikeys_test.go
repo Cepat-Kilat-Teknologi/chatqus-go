@@ -73,3 +73,31 @@ func TestAPIKeysRevokePropagatesError(t *testing.T) {
 		t.Errorf("err = %v, want a 403 APIError", err)
 	}
 }
+
+func TestAPIKeysListPropagatesError(t *testing.T) {
+	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte(`{"error":{"message":"database unavailable","code":500}}`))
+	})
+	keys, err := c.APIKeys.List(context.Background())
+	if !IsServerError(err) {
+		t.Errorf("err = %v, want a 500 APIError", err)
+	}
+	if keys != nil {
+		t.Errorf("keys = %+v, want nil", keys)
+	}
+}
+
+func TestAPIKeysCreatePropagatesError(t *testing.T) {
+	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"error":{"message":"needs developer.access","code":403}}`))
+	})
+	created, err := c.APIKeys.Create(context.Background(), CreateAPIKeyRequest{Name: "ops", KeyType: "rest"})
+	if !IsForbidden(err) {
+		t.Errorf("err = %v, want a 403 APIError", err)
+	}
+	if created != nil {
+		t.Errorf("created = %+v, want nil", created)
+	}
+}

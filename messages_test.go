@@ -43,6 +43,21 @@ func TestMessagesSearchOmitsZeroLimit(t *testing.T) {
 	}
 }
 
+func TestMessagesSearchPropagatesError(t *testing.T) {
+	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(`{"error":{"message":"search index unavailable","code":503}}`))
+	})
+
+	msgs, err := c.Messages.Search(context.Background(), "invoice", 20)
+	if !IsServerError(err) {
+		t.Errorf("err = %v, want a 503 APIError", err)
+	}
+	if msgs != nil {
+		t.Errorf("msgs = %+v, want nil", msgs)
+	}
+}
+
 func TestMessagesSearchRejectsEmptyQuery(t *testing.T) {
 	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		t.Error("the client must not send a request for an empty query")
