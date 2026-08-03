@@ -6,7 +6,8 @@ Initial release.
 
 - API-key authenticated client with per-attempt timeouts and configurable retries
 - Retries with exponential backoff, full jitter, and `Retry-After` support
-- Idempotency keys, making non-GET requests safe to retry
+- Idempotency keys, making non-GET requests safe to retry — accepted by every
+  mutating helper, `APIKeys.Revoke` included
 - Typed resources: conversations, contacts, message search, WhatsApp templates, API keys
 - `Contacts.ListPage` exposes the endpoint's pagination totals; `Contacts.List`
   unwraps them for callers that only want the rows

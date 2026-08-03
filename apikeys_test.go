@@ -63,6 +63,33 @@ func TestAPIKeysRevoke(t *testing.T) {
 	}
 }
 
+// Create and SendMessage take RequestOptions and Client.Delete supports them;
+// Revoke dropped them on the floor, so an idempotency key could not be
+// attached and the DELETE stayed unretryable.
+func TestAPIKeysRevokeAcceptsRequestOptions(t *testing.T) {
+	var gotKey string
+	var attempts int
+	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		attempts++
+		gotKey = r.Header.Get("Idempotency-Key")
+		if attempts == 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+
+	if err := c.APIKeys.Revoke(context.Background(), "k1", WithIdempotencyKey("revoke-1")); err != nil {
+		t.Fatalf("Revoke: %v", err)
+	}
+	if gotKey != "revoke-1" {
+		t.Errorf("Idempotency-Key = %q, want revoke-1", gotKey)
+	}
+	if attempts != 2 {
+		t.Errorf("attempts = %d, want 2 — a keyed DELETE must be retried after a 503", attempts)
+	}
+}
+
 func TestAPIKeysRevokePropagatesError(t *testing.T) {
 	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
