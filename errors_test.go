@@ -85,3 +85,39 @@ func TestNetworkErrorUnwraps(t *testing.T) {
 		t.Error("errors.Is(err, context.DeadlineExceeded) = false, want true")
 	}
 }
+
+// The Error() string methods aren't exercised by the tests above; cover them
+// directly to keep the CI coverage gate meaningful from the first commit.
+func TestAPIErrorString(t *testing.T) {
+	err := &APIError{StatusCode: 422, Code: 1042, Message: "name is required"}
+	want := "omnistream: name is required (status 422, code 1042)"
+	if got := err.Error(); got != want {
+		t.Errorf("Error() = %q, want %q", got, want)
+	}
+}
+
+func TestNetworkErrorString(t *testing.T) {
+	cases := []struct {
+		name    string
+		err     *NetworkError
+		wantSub string
+	}{
+		{
+			name:    "timed out",
+			err:     &NetworkError{Op: "GET /api/contacts", TimedOut: true, Err: context.DeadlineExceeded},
+			wantSub: "timed out",
+		},
+		{
+			name:    "not timed out",
+			err:     &NetworkError{Op: "GET /api/contacts", TimedOut: false, Err: errors.New("connection refused")},
+			wantSub: "connection refused",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.err.Error(); !strings.Contains(got, tc.wantSub) {
+				t.Errorf("Error() = %q, want substring %q", got, tc.wantSub)
+			}
+		})
+	}
+}
