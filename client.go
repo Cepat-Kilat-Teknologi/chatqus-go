@@ -180,21 +180,38 @@ func WithRequestRetries(n int) RequestOption {
 	return func(cfg *requestConfig) { cfg.maxRetries = &n }
 }
 
+// BaseURL returns the API gateway address requests are sent to, without a
+// trailing slash. Use it to build the absolute URL that Do requires.
+func (c *Client) BaseURL() string { return c.baseURL }
+
+// Request performs an arbitrary HTTP request against the API and decodes a
+// JSON response into out. It is the general escape hatch for the endpoints the
+// typed services do not cover, including the API's many PATCH routes; Get,
+// Post, and Delete are thin wrappers over it.
+//
+// path is appended to the client's base URL and must begin with a slash. Pass
+// a nil query, a nil body, or a nil out to omit any of them. Retries follow the
+// same rules as the named verbs: methods other than GET are retried only when
+// the call carries WithIdempotencyKey.
+func (c *Client) Request(ctx context.Context, method, path string, query url.Values, body, out any, opts ...RequestOption) error {
+	return c.do(ctx, method, path, query, body, out, newRequestConfig(opts))
+}
+
 // Get performs a GET request and decodes a JSON response into out. Pass a nil
 // out to discard the body.
 func (c *Client) Get(ctx context.Context, path string, query url.Values, out any, opts ...RequestOption) error {
-	return c.do(ctx, http.MethodGet, path, query, nil, out, newRequestConfig(opts))
+	return c.Request(ctx, http.MethodGet, path, query, nil, out, opts...)
 }
 
 // Post performs a POST request with a JSON body and decodes the response into
 // out. Supply WithIdempotencyKey to make the request safe to retry.
 func (c *Client) Post(ctx context.Context, path string, body, out any, opts ...RequestOption) error {
-	return c.do(ctx, http.MethodPost, path, nil, body, out, newRequestConfig(opts))
+	return c.Request(ctx, http.MethodPost, path, nil, body, out, opts...)
 }
 
 // Delete performs a DELETE request and decodes any response into out.
 func (c *Client) Delete(ctx context.Context, path string, out any, opts ...RequestOption) error {
-	return c.do(ctx, http.MethodDelete, path, nil, nil, out, newRequestConfig(opts))
+	return c.Request(ctx, http.MethodDelete, path, nil, nil, out, opts...)
 }
 
 // Do sends a caller-built request with authentication attached and returns the

@@ -57,7 +57,8 @@ func main() {
 
 The SDK covers **five resources** with typed helpers — `Conversations`,
 `Contacts`, `Messages`, `Templates`, `APIKeys`. Everything else — the API's
-other ~218 endpoints — goes through `Get`, `Post`, `Delete`, or `Do` (see
+other ~218 endpoints — goes through `Request` (any method, including `PATCH`),
+its `Get`/`Post`/`Delete` shorthands, or `Do` (see
 [Escape hatch](#escape-hatch)). This is not full API coverage.
 
 ## Features
@@ -268,8 +269,8 @@ See `examples/receive_webhook` for a runnable server and
 
 ### Escape hatch
 
-Every one of the API's other endpoints is reachable through the generic
-verbs. Define a struct matching the response shape you expect:
+Every one of the API's other endpoints is reachable through the generic verbs.
+Define a struct matching the response shape you expect:
 
 ```go
 // Campaign is a struct you define to match the endpoint's response shape;
@@ -285,10 +286,41 @@ err := client.Get(ctx, "/api/campaigns", url.Values{"page": {"1"}}, &campaigns)
 err = client.Delete(ctx, "/api/api-keys/"+keyID, nil)
 ```
 
+`Get`, `Post`, and `Delete` are wrappers over `Request`, which takes any
+method — reach the API's many `PATCH` endpoints with it:
+
+```go
+var updated Campaign
+err := client.Request(ctx, http.MethodPatch, "/api/campaigns/"+id,
+    nil,                                   // query
+    map[string]string{"name": "renewals"}, // body
+    &updated,                              // decoded into
+    omnistream.WithIdempotencyKey(key),
+)
+```
+
+`Request` runs the full pipeline — auth, retries, idempotency, typed errors.
+Like the named verbs, it retries a non-`GET` only when the call carries an
+idempotency key.
+
 `Do` sends a caller-built `*http.Request` with auth attached and returns the
-raw `*http.Response`, for streaming or non-JSON endpoints. Unlike `Get`,
-`Post`, and `Delete`, `Do` never retries, since the request body may not be
-replayable.
+raw `*http.Response`, for streaming or non-JSON endpoints. It needs an absolute
+URL, which `BaseURL` supplies:
+
+```go
+req, err := http.NewRequest(http.MethodGet, client.BaseURL()+"/api/media/"+mediaID, nil)
+if err != nil {
+    log.Fatal(err)
+}
+resp, err := client.Do(ctx, req)
+if err != nil {
+    log.Fatal(err)
+}
+defer resp.Body.Close()
+```
+
+Unlike `Get`, `Post`, `Delete`, and `Request`, `Do` never retries, since the
+request body may not be replayable.
 
 ## Examples
 

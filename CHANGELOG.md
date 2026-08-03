@@ -17,6 +17,9 @@ Initial release.
   maximum of 100 so iteration cannot silently truncate
 - Conversation statuses match the server's enum exactly: `open`, `snoozed`,
   `resolved`
+- `Request` escape hatch for any HTTP method, including the API's `PATCH`
+  endpoints, with `Get`/`Post`/`Delete` as shorthands over it
+- `BaseURL` accessor, so callers can build the absolute URL `Do` requires
 - Typed errors with `errors.As` support and status predicates
 - Webhook signature verification with secret-rotation support, plus an
   `http.Handler` that dispatches typed events

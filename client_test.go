@@ -158,6 +158,115 @@ func TestPostSendsJSONBody(t *testing.T) {
 	}
 }
 
+// The API has many PATCH endpoints and no typed helper reaches them; the named
+// verbs cover only GET, POST, and DELETE.
+func TestRequestSendsArbitraryMethodWithQueryAndBody(t *testing.T) {
+	var gotMethod, gotPath, gotQuery, gotBody, gotIdempotencyKey string
+	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		gotMethod, gotPath, gotQuery = r.Method, r.URL.Path, r.URL.RawQuery
+		gotIdempotencyKey = r.Header.Get("Idempotency-Key")
+		buf := new(strings.Builder)
+		_, _ = io.Copy(buf, r.Body)
+		gotBody = buf.String()
+		_, _ = w.Write([]byte(`{"id":"cmp-1","name":"renewals"}`))
+	})
+
+	var out struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}
+	err := c.Request(context.Background(), http.MethodPatch, "/api/campaigns/cmp-1",
+		url.Values{"notify": {"true"}},
+		map[string]string{"name": "renewals"},
+		&out,
+		WithIdempotencyKey("patch-1"),
+	)
+	if err != nil {
+		t.Fatalf("Request: %v", err)
+	}
+	if gotMethod != http.MethodPatch {
+		t.Errorf("method = %q, want PATCH", gotMethod)
+	}
+	if gotPath != "/api/campaigns/cmp-1" || gotQuery != "notify=true" {
+		t.Errorf("request = %s?%s, want /api/campaigns/cmp-1?notify=true", gotPath, gotQuery)
+	}
+	if gotBody != `{"name":"renewals"}` {
+		t.Errorf("body = %s, want the marshalled map", gotBody)
+	}
+	if gotIdempotencyKey != "patch-1" {
+		t.Errorf("Idempotency-Key = %q, want patch-1", gotIdempotencyKey)
+	}
+	if out.Name != "renewals" {
+		t.Errorf("out = %+v, want the decoded response", out)
+	}
+}
+
+// Request runs the full pipeline, retries included, not just a bare round trip.
+func TestRequestRetriesLikeTheNamedVerbs(t *testing.T) {
+	var attempts int
+	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		attempts++
+		if attempts == 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+
+	err := c.Request(context.Background(), http.MethodPatch, "/api/campaigns/cmp-1", nil, nil, nil,
+		WithIdempotencyKey("patch-1"))
+	if err != nil {
+		t.Fatalf("Request: %v", err)
+	}
+	if attempts != 2 {
+		t.Errorf("attempts = %d, want 2 — an idempotent PATCH must be retried after a 503", attempts)
+	}
+}
+
+func TestRequestPropagatesAPIError(t *testing.T) {
+	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"error":{"message":"campaign not found","code":404}}`))
+	})
+	err := c.Request(context.Background(), http.MethodPatch, "/api/campaigns/nope", nil, nil, nil)
+	if !IsNotFound(err) {
+		t.Errorf("err = %v, want a 404 APIError", err)
+	}
+}
+
+// Do needs an absolute URL, which callers cannot build without the base URL.
+func TestBaseURLIsReadable(t *testing.T) {
+	c, srv := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("raw"))
+	})
+	if c.BaseURL() != srv.URL {
+		t.Errorf("BaseURL() = %q, want %q", c.BaseURL(), srv.URL)
+	}
+
+	req, err := http.NewRequest(http.MethodGet, c.BaseURL()+"/api/media/x", nil)
+	if err != nil {
+		t.Fatalf("NewRequest: %v", err)
+	}
+	resp, err := c.Do(context.Background(), req)
+	if err != nil {
+		t.Fatalf("Do: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		t.Errorf("status = %d, want 200", resp.StatusCode)
+	}
+}
+
+func TestBaseURLReportsTheDefault(t *testing.T) {
+	c, err := NewClient("os_test_key")
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+	if c.BaseURL() != DefaultBaseURL {
+		t.Errorf("BaseURL() = %q, want %q", c.BaseURL(), DefaultBaseURL)
+	}
+}
+
 func TestNon2xxReturnsAPIError(t *testing.T) {
 	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(404)
