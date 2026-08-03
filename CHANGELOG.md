@@ -15,6 +15,8 @@ Initial release.
   `MessageSearchResult` hits with highlighted snippets
 - Lazy pagination via `iter.Seq2`, with the page size clamped to the server's
   maximum of 100 so iteration cannot silently truncate
+- Conversation statuses match the server's enum exactly: `open`, `snoozed`,
+  `resolved`
 - Typed errors with `errors.As` support and status predicates
 - Webhook signature verification with secret-rotation support, plus an
   `http.Handler` that dispatches typed events

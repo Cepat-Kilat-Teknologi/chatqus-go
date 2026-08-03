@@ -43,6 +43,64 @@ func TestConversationUnmarshal(t *testing.T) {
 	}
 }
 
+// The server's conversation_status enum is exactly open / snoozed / resolved
+// (omni_common::models::conversation::ConversationStatus). A value outside that
+// set is rejected by axum's Query extractor with a 400 before the handler runs,
+// so exporting one would hand callers a filter that cannot work.
+func TestConversationStatusConstantsMatchServerEnum(t *testing.T) {
+	for got, want := range map[ConversationStatus]string{
+		ConversationOpen:     "open",
+		ConversationSnoozed:  "snoozed",
+		ConversationResolved: "resolved",
+	} {
+		if string(got) != want {
+			t.Errorf("constant = %q, want %q", got, want)
+		}
+	}
+}
+
+func TestConversationUnmarshalSnoozed(t *testing.T) {
+	var c Conversation
+	if err := json.Unmarshal([]byte(`{"status":"snoozed"}`), &c); err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+	if c.Status != ConversationSnoozed {
+		t.Errorf("Status = %q, want %q", c.Status, ConversationSnoozed)
+	}
+}
+
+// The server emits contacts and postback alongside the media kinds
+// (omni_common::models::message::MessageType).
+func TestMessageTypeConstantsCoverServerEnum(t *testing.T) {
+	for got, want := range map[MessageType]string{
+		MessageTypeText:     "text",
+		MessageTypeImage:    "image",
+		MessageTypeDocument: "document",
+		MessageTypeTemplate: "template",
+		MessageTypeAudio:    "audio",
+		MessageTypeVideo:    "video",
+		MessageTypeLocation: "location",
+		MessageTypeSticker:  "sticker",
+		MessageTypeContacts: "contacts",
+		MessageTypePostback: "postback",
+		MessageTypeUnknown:  "unknown",
+	} {
+		if string(got) != want {
+			t.Errorf("constant = %q, want %q", got, want)
+		}
+	}
+}
+
+func TestMessageUnmarshalPostbackType(t *testing.T) {
+	var m Message
+	if err := json.Unmarshal([]byte(`{"type":"postback"}`), &m); err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+	if m.Type != MessageTypePostback {
+		t.Errorf("Type = %q, want %q", m.Type, MessageTypePostback)
+	}
+}
+
 func TestMessageText(t *testing.T) {
 	m := Message{Content: json.RawMessage(`{"text":"halo"}`)}
 	got, ok := m.Text()

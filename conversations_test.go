@@ -19,13 +19,13 @@ func TestConversationListParamsToQuery(t *testing.T) {
 	}
 
 	full := (&ConversationListParams{
-		Status:          ConversationPending,
+		Status:          ConversationSnoozed,
 		AssignedAgentID: "agent-1",
 		Page:            2,
 		PerPage:         50,
 	}).toQuery()
 	want := url.Values{
-		"status":            {"pending"},
+		"status":            {"snoozed"},
 		"assigned_agent_id": {"agent-1"},
 		"page":              {"2"},
 		"per_page":          {"50"},

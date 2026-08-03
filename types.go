@@ -8,12 +8,16 @@ import (
 // ConversationStatus is the lifecycle state of a conversation.
 type ConversationStatus string
 
-// Conversation statuses.
+// Conversation statuses. These are the only three the server accepts; filtering
+// on anything else is rejected with a 400 before the handler runs.
 const (
-	ConversationOpen     ConversationStatus = "open"
-	ConversationPending  ConversationStatus = "pending"
+	// ConversationOpen is active and visible in the inbox.
+	ConversationOpen ConversationStatus = "open"
+	// ConversationSnoozed is temporarily hidden, and reopens by itself once
+	// its snooze deadline passes.
+	ConversationSnoozed ConversationStatus = "snoozed"
+	// ConversationResolved is closed.
 	ConversationResolved ConversationStatus = "resolved"
-	ConversationExpired  ConversationStatus = "expired"
 )
 
 // MessageDirection reports whether a message came from the customer or the business.
@@ -38,6 +42,10 @@ const (
 	MessageTypeVideo    MessageType = "video"
 	MessageTypeLocation MessageType = "location"
 	MessageTypeSticker  MessageType = "sticker"
+	// MessageTypeContacts is a shared contact card.
+	MessageTypeContacts MessageType = "contacts"
+	// MessageTypePostback is a button or quick-reply tap.
+	MessageTypePostback MessageType = "postback"
 	MessageTypeUnknown  MessageType = "unknown"
 )
 
