@@ -164,6 +164,18 @@ func newRequestConfig(opts []RequestOption) *requestConfig {
 	return cfg
 }
 
+// WithIdempotencyKey attaches an Idempotency-Key header. It also makes the
+// request retryable: without a key, a non-GET request is never retried,
+// because a retry could duplicate the effect.
+func WithIdempotencyKey(key string) RequestOption {
+	return func(cfg *requestConfig) { cfg.idempotencyKey = key }
+}
+
+// WithRequestRetries overrides the client's retry count for one request.
+func WithRequestRetries(n int) RequestOption {
+	return func(cfg *requestConfig) { cfg.maxRetries = &n }
+}
+
 // Get performs a GET request and decodes a JSON response into out. Pass a nil
 // out to discard the body.
 func (c *Client) Get(ctx context.Context, path string, query url.Values, out any, opts ...RequestOption) error {
