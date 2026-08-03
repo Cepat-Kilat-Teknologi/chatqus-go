@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
+	"os"
 	"strings"
 )
 
@@ -94,6 +96,22 @@ func parseAPIError(status int, body []byte) *APIError {
 
 	apiErr.Message = fmt.Sprintf("HTTP %d", status)
 	return apiErr
+}
+
+// isTimeoutError reports whether err is a deadline expiry rather than some
+// other transport failure.
+//
+// The per-attempt context is not the only clock: http.Client.Timeout is
+// enforced by net/http itself, and a caller who supplies their own client via
+// WithHTTPClient keeps that timeout. Reading only the context would report
+// those expiries as ordinary transport errors, and NetworkError.TimedOut —
+// which the README tells callers to branch on — would be false for a timeout.
+func isTimeoutError(err error) bool {
+	var netErr net.Error
+	if errors.As(err, &netErr) && netErr.Timeout() {
+		return true
+	}
+	return os.IsTimeout(err)
 }
 
 // hasStatus reports whether err is an *APIError whose status satisfies match.

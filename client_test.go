@@ -3,7 +3,9 @@ package omnistream
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -248,6 +250,95 @@ func TestCancelledParentContextProducesNetworkError(t *testing.T) {
 	}
 	if netErr.TimedOut {
 		t.Error("NetworkError.TimedOut = true, want false for caller cancellation")
+	}
+}
+
+// http.Client.Timeout is enforced by net/http, not by the per-attempt context,
+// so classifying the failure from the context alone reported a plain timeout
+// as TimedOut == false — the flag the README tells callers to branch on.
+func TestSuppliedHTTPClientTimeoutIsReportedAsTimeout(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	}))
+	t.Cleanup(srv.Close)
+
+	c, err := NewClient("os_test_key",
+		WithBaseURL(srv.URL),
+		WithHTTPClient(&http.Client{Timeout: 50 * time.Millisecond}),
+		WithTimeout(30*time.Second), // deliberately far longer: the client's own clock must win
+		WithMaxRetries(0),
+	)
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+
+	err = c.Get(context.Background(), "/api/slow", nil, nil)
+
+	var netErr *NetworkError
+	if !errors.As(err, &netErr) {
+		t.Fatalf("err = %v, want a *NetworkError", err)
+	}
+	if !netErr.TimedOut {
+		t.Error("NetworkError.TimedOut = false, want true for an http.Client.Timeout expiry")
+	}
+}
+
+// Do bypasses the retry pipeline, so it classifies timeouts on its own.
+func TestDoReportsSuppliedClientTimeout(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	}))
+	t.Cleanup(srv.Close)
+
+	c, err := NewClient("os_test_key",
+		WithBaseURL(srv.URL),
+		WithHTTPClient(&http.Client{Timeout: 50 * time.Millisecond}),
+	)
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+	req, err := http.NewRequest(http.MethodGet, srv.URL+"/api/slow", nil)
+	if err != nil {
+		t.Fatalf("NewRequest: %v", err)
+	}
+	_, err = c.Do(context.Background(), req)
+
+	var netErr *NetworkError
+	if !errors.As(err, &netErr) {
+		t.Fatalf("err = %v, want a *NetworkError", err)
+	}
+	if !netErr.TimedOut {
+		t.Error("NetworkError.TimedOut = false, want true for an http.Client.Timeout expiry")
+	}
+}
+
+// timeoutOnlyError reports a timeout but is not a net.Error: it lacks
+// Temporary(). os.IsTimeout still recognises it, which is why isTimeoutError
+// checks both.
+type timeoutOnlyError struct{}
+
+func (timeoutOnlyError) Error() string { return "deadline exceeded" }
+func (timeoutOnlyError) Timeout() bool { return true }
+
+func TestIsTimeoutError(t *testing.T) {
+	cases := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"nil", nil, false},
+		{"plain", errors.New("connection reset"), false},
+		{"net.Error timeout", &net.DNSError{IsTimeout: true}, true},
+		{"net.Error non-timeout", &net.DNSError{}, false},
+		{"wrapped net.Error", fmt.Errorf("get: %w", &net.DNSError{IsTimeout: true}), true},
+		{"os.IsTimeout only", timeoutOnlyError{}, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := isTimeoutError(tc.err); got != tc.want {
+				t.Errorf("isTimeoutError(%v) = %v, want %v", tc.err, got, tc.want)
+			}
+		})
 	}
 }
 

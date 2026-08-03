@@ -109,6 +109,11 @@ defer cancel()
 client.Conversations.List(ctx, nil)
 ```
 
+`WithHTTPClient` swaps in your own `*http.Client` for a custom transport, proxy,
+or tracing. A `Timeout` set on that client stays in force — `net/http` enforces
+it per attempt alongside `WithTimeout`, whichever is shorter — and its expiry
+still reports `NetworkError.TimedOut == true`.
+
 ### Idempotency
 
 Pass an idempotency key so a `POST` can be safely retried on transient

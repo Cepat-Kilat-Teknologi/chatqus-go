@@ -95,8 +95,12 @@ func WithMaxRetries(n int) Option {
 }
 
 // WithHTTPClient supplies the underlying HTTP client, for custom transports,
-// proxies, or tracing. The client's own Timeout field is ignored; use
-// WithTimeout instead.
+// proxies, or tracing.
+//
+// A Timeout set on the supplied client stays in force: net/http enforces it
+// itself, per attempt, alongside the deadline from WithTimeout, and whichever
+// is shorter ends the attempt. Either way the failure surfaces as a
+// *NetworkError with TimedOut set.
 func WithHTTPClient(hc *http.Client) Option {
 	return func(c *Client) error {
 		if hc == nil {
@@ -206,7 +210,7 @@ func (c *Client) Do(ctx context.Context, req *http.Request) (*http.Response, err
 	if err != nil {
 		return nil, &NetworkError{
 			Op:       req.Method + " " + req.URL.Path,
-			TimedOut: errors.Is(err, context.DeadlineExceeded),
+			TimedOut: errors.Is(err, context.DeadlineExceeded) || isTimeoutError(err),
 			Err:      err,
 		}
 	}
@@ -290,12 +294,9 @@ func (c *Client) attempt(ctx context.Context, method, endpoint string, payload [
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		// A parent-context cancellation is the caller's doing; a expiry of the
-		// per-attempt deadline is a timeout.
-		timedOut := ctx.Err() == nil && attemptCtx.Err() != nil
 		return 0, nil, nil, &NetworkError{
 			Op:       method + " " + endpoint,
-			TimedOut: timedOut,
+			TimedOut: attemptTimedOut(ctx, attemptCtx, err),
 			Err:      err,
 		}
 	}
@@ -305,11 +306,23 @@ func (c *Client) attempt(ctx context.Context, method, endpoint string, payload [
 	if err != nil {
 		return 0, nil, nil, &NetworkError{
 			Op:       method + " " + endpoint,
-			TimedOut: ctx.Err() == nil && attemptCtx.Err() != nil,
+			TimedOut: attemptTimedOut(ctx, attemptCtx, err),
 			Err:      err,
 		}
 	}
 	return resp.StatusCode, resp.Header, respBody, nil
+}
+
+// attemptTimedOut classifies a failed attempt as a deadline expiry or not.
+//
+// A parent-context cancellation is the caller's doing, never a timeout. An
+// expiry of the per-attempt deadline is one — and so is an http.Client.Timeout
+// firing, which net/http enforces outside our contexts entirely.
+func attemptTimedOut(parent, attempt context.Context, err error) bool {
+	if parent.Err() != nil {
+		return false
+	}
+	return attempt.Err() != nil || isTimeoutError(err)
 }
 
 // decodeResponse turns a status and body into either an error or a decoded value.
