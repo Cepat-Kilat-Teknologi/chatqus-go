@@ -107,18 +107,3 @@ func (s *ConversationsService) All(ctx context.Context, params *ConversationList
 	}
 	return Paginate[Conversation](ctx, s.client, "/api/conversations", query, perPage)
 }
-
-// All iterates every contact matching params, fetching pages lazily.
-//
-// params.PerPage sets the page size, clamped to 100; the page number in params
-// is ignored, since iteration starts from the first page.
-func (s *ContactsService) All(ctx context.Context, params *ContactListParams) iter.Seq2[Contact, error] {
-	query := params.toQuery()
-	query.Del("page")
-	query.Del("per_page")
-	perPage := 0
-	if params != nil {
-		perPage = params.PerPage
-	}
-	return Paginate[Contact](ctx, s.client, "/api/contacts", query, perPage)
-}

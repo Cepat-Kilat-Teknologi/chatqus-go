@@ -149,6 +149,18 @@ loop body breaks. The page size is clamped to **100**, the largest page the
 server honours — asking for more would come back clamped anyway, and the
 paginator would mistake that short page for the end of the data.
 
+Contacts are the one listing the API wraps in a pagination envelope.
+`Contacts.List` unwraps it, so it returns `[]Contact` like every other `List`;
+`Contacts.ListPage` hands back the envelope when you need the totals:
+
+```go
+page, err := client.Contacts.ListPage(ctx, &omnistream.ContactListParams{PerPage: 20})
+if err != nil {
+    log.Fatal(err)
+}
+fmt.Printf("%d contacts on page %d of %d\n", len(page.Data), page.Page, page.TotalPages)
+```
+
 ### Typed errors
 
 ```go

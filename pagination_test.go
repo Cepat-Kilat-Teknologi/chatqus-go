@@ -142,20 +142,6 @@ func TestConversationsAllPreservesFilters(t *testing.T) {
 	}
 }
 
-func TestContactsAll(t *testing.T) {
-	var gotPath string
-	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		gotPath = r.URL.Path
-		_, _ = w.Write([]byte(`[]`))
-	})
-	for range c.Contacts.All(context.Background(), nil) {
-		t.Fatal("expected no items")
-	}
-	if gotPath != "/api/contacts" {
-		t.Errorf("path = %q, want /api/contacts", gotPath)
-	}
-}
-
 // The server clamps per_page to 100. An unclamped paginator would ask for 200,
 // get a full-but-short 100-item page back, and mistake it for the last page —
 // silently dropping every item after the first hundred.

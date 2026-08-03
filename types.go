@@ -173,6 +173,22 @@ type Contact struct {
 	UpdatedAt     time.Time `json:"updated_at"`
 }
 
+// ContactPage is one page of a contact listing, the pagination envelope the
+// contacts endpoint wraps its rows in. Unlike conversations, which come back
+// as a bare JSON array, contacts always arrive inside this envelope.
+type ContactPage struct {
+	// Data holds the contacts on this page.
+	Data []Contact `json:"data"`
+	// Total is the number of contacts matching the filters, across all pages.
+	Total int64 `json:"total"`
+	// Page is the 1-based number of this page.
+	Page int64 `json:"page"`
+	// PerPage is the page size the server actually applied, clamped to 100.
+	PerPage int64 `json:"per_page"`
+	// TotalPages is the number of pages at this page size.
+	TotalPages int64 `json:"total_pages"`
+}
+
 // WaTemplate is a WhatsApp message template.
 type WaTemplate struct {
 	ID             string  `json:"id"`

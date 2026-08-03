@@ -8,7 +8,10 @@ Initial release.
 - Retries with exponential backoff, full jitter, and `Retry-After` support
 - Idempotency keys, making non-GET requests safe to retry
 - Typed resources: conversations, contacts, message search, WhatsApp templates, API keys
-- Lazy pagination via `iter.Seq2`
+- `Contacts.ListPage` exposes the endpoint's pagination totals; `Contacts.List`
+  unwraps them for callers that only want the rows
+- Lazy pagination via `iter.Seq2`, with the page size clamped to the server's
+  maximum of 100 so iteration cannot silently truncate
 - Typed errors with `errors.As` support and status predicates
 - Webhook signature verification with secret-rotation support, plus an
   `http.Handler` that dispatches typed events
