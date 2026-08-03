@@ -327,7 +327,4 @@ func decodeResponse(status int, body []byte, out any) error {
 }
 
 // Placeholder service types, replaced by their own files in later tasks.
-type ContactsService struct{ client *Client }
-type MessagesService struct{ client *Client }
-type TemplatesService struct{ client *Client }
 type APIKeysService struct{ client *Client }
