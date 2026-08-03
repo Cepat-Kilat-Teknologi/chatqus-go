@@ -35,6 +35,27 @@ func TestConversationListParamsToQuery(t *testing.T) {
 	}
 }
 
+func TestMessageListParamsToQuery(t *testing.T) {
+	var nilParams *MessageListParams
+	if got := nilParams.toQuery(); len(got) != 0 {
+		t.Errorf("nil params toQuery() = %v, want empty", got)
+	}
+
+	empty := (&MessageListParams{}).toQuery()
+	if len(empty) != 0 {
+		t.Errorf("zero params toQuery() = %v, want empty — zero values must be omitted", empty)
+	}
+
+	full := (&MessageListParams{Cursor: "xyz", Limit: 10}).toQuery()
+	want := url.Values{
+		"cursor": {"xyz"},
+		"limit":  {"10"},
+	}
+	if full.Encode() != want.Encode() {
+		t.Errorf("toQuery() = %v, want %v", full, want)
+	}
+}
+
 func TestConversationsList(t *testing.T) {
 	var gotPath, gotQuery string
 	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
