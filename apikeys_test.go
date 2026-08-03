@@ -52,13 +52,13 @@ func TestAPIKeysRevoke(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 
-	if err := c.APIKeys.Revoke(context.Background(), "k 1"); err != nil {
+	if err := c.APIKeys.Revoke(context.Background(), "a/b"); err != nil {
 		t.Fatalf("Revoke: %v", err)
 	}
 	if gotMethod != http.MethodDelete {
 		t.Errorf("method = %q, want DELETE", gotMethod)
 	}
-	if gotPath != "/api/api-keys/k%201" {
+	if gotPath != "/api/api-keys/a%2Fb" {
 		t.Errorf("path = %q, want the id path-escaped", gotPath)
 	}
 }
