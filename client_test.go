@@ -528,9 +528,9 @@ func TestRequestOptionIsAppliedToAttempt(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 
-	// A locally built RequestOption stands in for WithIdempotencyKey, which
-	// arrives in Task 4; this only exercises that newRequestConfig applies
-	// whatever options it is given.
+	// A locally built RequestOption stands in for WithIdempotencyKey, so this
+	// exercises only that newRequestConfig applies whatever options it is
+	// given, independently of what any particular option does.
 	setIdempotencyKey := func(key string) RequestOption {
 		return func(cfg *requestConfig) { cfg.idempotencyKey = key }
 	}

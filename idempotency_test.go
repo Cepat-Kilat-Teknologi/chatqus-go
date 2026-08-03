@@ -71,3 +71,29 @@ func TestWithRequestRetriesOverridesClient(t *testing.T) {
 		t.Errorf("cfg.maxRetries = %v, want 5", cfg.maxRetries)
 	}
 }
+
+// WithMaxRetries rejects a negative count; a RequestOption cannot report an
+// error, so the negative is normalised to the zero it already behaved as
+// rather than stored as-is.
+func TestWithRequestRetriesClampsNegative(t *testing.T) {
+	cfg := newRequestConfig([]RequestOption{WithRequestRetries(-3)})
+	if cfg.maxRetries == nil || *cfg.maxRetries != 0 {
+		t.Errorf("cfg.maxRetries = %v, want 0", cfg.maxRetries)
+	}
+}
+
+func TestWithRequestRetriesNegativeDisablesRetries(t *testing.T) {
+	var calls int
+	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.WriteHeader(http.StatusServiceUnavailable)
+	})
+
+	err := c.Get(context.Background(), "/api/thing", nil, nil, WithRequestRetries(-3))
+	if !IsServerError(err) {
+		t.Fatalf("err = %v, want a 5xx APIError", err)
+	}
+	if calls != 1 {
+		t.Errorf("calls = %d, want 1 — a negative retry count means no retries", calls)
+	}
+}

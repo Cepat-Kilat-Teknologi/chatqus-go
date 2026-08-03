@@ -128,7 +128,12 @@ func (m Message) Text() (string, bool) {
 	return *payload.Text, true
 }
 
-// MessageListResponse is one cursor-paginated page of messages, newest first.
+// MessageListResponse is one cursor-paginated page of messages.
+//
+// The two orderings differ, which is easy to get wrong: within a page,
+// Messages is in ascending chronological order, oldest first. Successive pages
+// walk backwards in time, each one older than the last — following NextCursor
+// loads older history, the way a chat transcript scrolls up.
 type MessageListResponse struct {
 	Messages []Message `json:"messages"`
 	// NextCursor is a MongoDB ObjectId hex string, nil on the last page.

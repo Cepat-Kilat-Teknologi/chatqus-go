@@ -45,6 +45,9 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	if len(open) == 0 {
+		log.Fatal("no open conversations")
+	}
 
 	msg, err := client.Conversations.SendMessage(ctx, open[0].ID, omnistream.TextMessage("Hi! How can I help?"))
 	if err != nil {
@@ -237,6 +240,11 @@ okRotating := webhook.VerifyWithRotation(rawBody, secret,
     r.Header.Get(webhook.SignaturePreviousHeader),
 )
 ```
+
+`Verify` takes the header value exactly as delivered, `sha256=` prefix included,
+and rejects a bare hex digest. If you are porting from the TypeScript SDK, note
+that its equivalent expects the prefix already stripped — pass the raw header
+here and do not pre-process it.
 
 For a full endpoint, use `webhook.Handler`, which verifies, decodes, and
 dispatches to typed callbacks:

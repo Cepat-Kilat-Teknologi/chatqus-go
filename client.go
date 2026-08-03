@@ -175,9 +175,19 @@ func WithIdempotencyKey(key string) RequestOption {
 	return func(cfg *requestConfig) { cfg.idempotencyKey = key }
 }
 
-// WithRequestRetries overrides the client's retry count for one request.
+// WithRequestRetries overrides the client's retry count for one request. Zero
+// disables retries for that request.
+//
+// A negative n is clamped to zero rather than rejected, as WithMaxRetries
+// rejects it: a RequestOption has no way to report an error, and silently
+// treating a negative count as "no retries" is the reading a caller expects.
 func WithRequestRetries(n int) RequestOption {
-	return func(cfg *requestConfig) { cfg.maxRetries = &n }
+	return func(cfg *requestConfig) {
+		if n < 0 {
+			n = 0
+		}
+		cfg.maxRetries = &n
+	}
 }
 
 // BaseURL returns the API gateway address requests are sent to, without a

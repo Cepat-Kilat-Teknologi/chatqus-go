@@ -14,10 +14,14 @@ import (
 )
 
 func main() {
-	client, err := omnistream.NewClient(os.Getenv("OMNISTREAM_API_KEY"),
-		omnistream.WithBaseURL(os.Getenv("OMNISTREAM_BASE_URL")),
-		omnistream.WithUserAgent("send-message-example/1.0"),
-	)
+	opts := []omnistream.Option{omnistream.WithUserAgent("send-message-example/1.0")}
+	// WithBaseURL rejects an empty string, so only override the default when
+	// the variable is actually set.
+	if base := os.Getenv("OMNISTREAM_BASE_URL"); base != "" {
+		opts = append(opts, omnistream.WithBaseURL(base))
+	}
+
+	client, err := omnistream.NewClient(os.Getenv("OMNISTREAM_API_KEY"), opts...)
 	if err != nil {
 		log.Fatalf("build client: %v", err)
 	}

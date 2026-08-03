@@ -42,7 +42,9 @@ func (p *ConversationListParams) toQuery() url.Values {
 	return q
 }
 
-// MessageListParams pages through a conversation's messages, newest first.
+// MessageListParams pages backwards through a conversation's messages: each
+// page is older than the one before, while the messages inside a page are in
+// ascending chronological order.
 type MessageListParams struct {
 	// Cursor is the next_cursor from the previous page.
 	Cursor string
@@ -84,7 +86,8 @@ func (s *ConversationsService) Get(ctx context.Context, id string) (*Conversatio
 	return &out, nil
 }
 
-// Messages returns one cursor-paginated page of messages, newest first.
+// Messages returns one cursor-paginated page of a conversation's messages,
+// oldest first within the page. Follow NextCursor to walk further back in time.
 func (s *ConversationsService) Messages(ctx context.Context, id string, params *MessageListParams) (*MessageListResponse, error) {
 	var out MessageListResponse
 	path := "/api/conversations/" + url.PathEscape(id) + "/messages"
