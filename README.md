@@ -161,6 +161,34 @@ if err != nil {
 fmt.Printf("%d contacts on page %d of %d\n", len(page.Data), page.Page, page.TotalPages)
 ```
 
+### Message search
+
+`Messages.Search` runs a full-text search across conversations and returns one
+page of hits with the totals:
+
+```go
+page, err := client.Messages.Search(ctx, &omnistream.MessageSearchParams{
+    Query:     "invoice",
+    Channel:   "whatsapp",
+    Direction: omnistream.DirectionInbound,
+    From:      "2026-08-01T00:00:00Z",
+    PerPage:   50, // server clamps to 1..50
+})
+if err != nil {
+    log.Fatal(err)
+}
+for _, hit := range page.Results {
+    fmt.Println(hit.ID, hit.Snippet) // Snippet marks the match with <mark> tags
+}
+fmt.Printf("page %d of %d, %d hits total\n", page.Page, page.TotalPages, page.Total)
+```
+
+A search hit is a `MessageSearchResult`, **not** a `Message`: it adds a
+highlighted `Snippet` and denormalised contact fields, and carries no delivery
+status, provider ID, or failure detail. The `Snippet` is an HTML fragment built
+from customer-supplied text — escape everything outside the `<mark>` tags
+before rendering it.
+
 ### Typed errors
 
 ```go

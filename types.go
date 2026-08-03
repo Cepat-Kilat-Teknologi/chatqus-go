@@ -128,6 +128,47 @@ type MessageListResponse struct {
 	HasMore    bool    `json:"has_more"`
 }
 
+// MessageSearchResult is one hit from a cross-conversation message search.
+//
+// It is deliberately not a Message: the search endpoint returns a highlighted
+// snippet and denormalised contact context, and carries no delivery status,
+// provider ID, or failure detail. Fetch the conversation's messages if those
+// are needed.
+type MessageSearchResult struct {
+	// ID is the MongoDB ObjectId hex string.
+	ID             string           `json:"_id"`
+	ConversationID string           `json:"conversation_id"`
+	Direction      MessageDirection `json:"direction"`
+	Type           MessageType      `json:"type"`
+	// Content is free-form JSON whose shape depends on Type.
+	Content json.RawMessage `json:"content"`
+	// Snippet is the matched text wrapped in <mark> tags by the server. It is
+	// an HTML fragment built from customer-supplied content — escape
+	// everything outside the marks before rendering it.
+	Snippet   string    `json:"snippet"`
+	CreatedAt time.Time `json:"created_at"`
+	// ContactName is the display name from the associated conversation.
+	ContactName *string `json:"contact_name,omitempty"`
+	// ContactPhone is the phone number from the associated conversation.
+	ContactPhone *string `json:"contact_phone,omitempty"`
+	// Channel is "whatsapp", "instagram", "email", or "messenger".
+	Channel *string `json:"channel,omitempty"`
+}
+
+// MessageSearchPage is one page of search hits with its pagination totals.
+type MessageSearchPage struct {
+	// Results holds the hits on this page.
+	Results []MessageSearchResult `json:"results"`
+	// Total is the number of matching messages across all pages.
+	Total int64 `json:"total"`
+	// Page is the 1-based number of this page.
+	Page int64 `json:"page"`
+	// PerPage is the page size the server actually applied, clamped to 50.
+	PerPage int64 `json:"per_page"`
+	// TotalPages is the number of pages at this page size.
+	TotalPages int64 `json:"total_pages"`
+}
+
 // SendMessageRequest is the body of an outbound send.
 type SendMessageRequest struct {
 	Type MessageType `json:"type"`

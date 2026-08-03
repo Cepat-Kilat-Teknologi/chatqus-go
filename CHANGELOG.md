@@ -10,6 +10,9 @@ Initial release.
 - Typed resources: conversations, contacts, message search, WhatsApp templates, API keys
 - `Contacts.ListPage` exposes the endpoint's pagination totals; `Contacts.List`
   unwraps them for callers that only want the rows
+- `Messages.Search` takes a `*MessageSearchParams` (query, conversation,
+  channel, direction, date range, paging) and returns a `*MessageSearchPage` of
+  `MessageSearchResult` hits with highlighted snippets
 - Lazy pagination via `iter.Seq2`, with the page size clamped to the server's
   maximum of 100 so iteration cannot silently truncate
 - Typed errors with `errors.As` support and status predicates
