@@ -213,8 +213,8 @@ func (c *Client) Do(ctx context.Context, req *http.Request) (*http.Response, err
 	return resp, nil
 }
 
-// do runs a request, decoding a JSON response into out. Retry behaviour is
-// added in a later task; for now it performs exactly one attempt.
+// do runs a request, retrying on transient failures per the rules in
+// retry.go, and decodes a JSON response into out.
 func (c *Client) do(ctx context.Context, method, path string, query url.Values, body, out any, cfg *requestConfig) error {
 	var payload []byte
 	if body != nil {
@@ -230,11 +230,37 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 		endpoint += "?" + query.Encode()
 	}
 
-	status, _, respBody, err := c.attempt(ctx, method, endpoint, payload, cfg)
-	if err != nil {
-		return err
+	maxRetries := c.maxRetries
+	if cfg.maxRetries != nil {
+		maxRetries = *cfg.maxRetries
 	}
-	return decodeResponse(status, respBody, out)
+
+	for attempt := 0; ; attempt++ {
+		status, header, respBody, err := c.attempt(ctx, method, endpoint, payload, cfg)
+
+		if err != nil {
+			if attempt < maxRetries &&
+				retryableMethod(method, cfg) &&
+				isRetryableTransportError(ctx, err) {
+				if sleepErr := sleepCtx(ctx, c.backoff(attempt)); sleepErr == nil {
+					continue
+				}
+			}
+			return err
+		}
+
+		if attempt < maxRetries && retryableStatus(status, method, cfg) && ctx.Err() == nil {
+			delay, ok := retryAfter(header)
+			if !ok {
+				delay = c.backoff(attempt)
+			}
+			if sleepErr := sleepCtx(ctx, delay); sleepErr == nil {
+				continue
+			}
+		}
+
+		return decodeResponse(status, respBody, out)
+	}
 }
 
 // attempt performs one HTTP round trip, fully reading and closing the response
@@ -306,5 +332,3 @@ type ContactsService struct{ client *Client }
 type MessagesService struct{ client *Client }
 type TemplatesService struct{ client *Client }
 type APIKeysService struct{ client *Client }
-
-func defaultBackoff(attempt int) time.Duration { return 0 }

@@ -216,6 +216,41 @@ func TestTimeoutProducesNetworkError(t *testing.T) {
 	}
 }
 
+// TestCancelledParentContextProducesNetworkError distinguishes a caller
+// cancellation from a per-attempt deadline expiry (TestTimeoutProducesNetworkError
+// above): attempt sets TimedOut only when the parent context is still live but
+// the per-attempt deadline fired. A caller-driven cancellation must report
+// TimedOut == false.
+func TestCancelledParentContextProducesNetworkError(t *testing.T) {
+	started := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(started)
+		<-r.Context().Done()
+	}))
+	t.Cleanup(srv.Close)
+
+	c, err := NewClient("os_test_key", WithBaseURL(srv.URL), WithMaxRetries(0))
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		<-started
+		cancel()
+	}()
+
+	err = c.Get(ctx, "/api/slow", nil, nil)
+
+	var netErr *NetworkError
+	if !errors.As(err, &netErr) {
+		t.Fatalf("err = %v, want a *NetworkError", err)
+	}
+	if netErr.TimedOut {
+		t.Error("NetworkError.TimedOut = true, want false for caller cancellation")
+	}
+}
+
 func TestMalformedJSONResponseIsAnError(t *testing.T) {
 	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"id": `))
@@ -372,12 +407,6 @@ func TestAttemptSurfacesReadBodyError(t *testing.T) {
 	var netErr *NetworkError
 	if !errors.As(err, &netErr) {
 		t.Fatalf("err = %v, want a *NetworkError", err)
-	}
-}
-
-func TestDefaultBackoffReturnsZero(t *testing.T) {
-	if d := defaultBackoff(3); d != 0 {
-		t.Errorf("defaultBackoff(3) = %v, want 0", d)
 	}
 }
 
