@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        go: ["1.23", "1.24"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ matrix.go }}
+      - name: Verify no dependencies
+        run: |
+          if [ -s go.sum ]; then
+            echo "go.sum is non-empty — this module must have zero dependencies"
+            exit 1
+          fi
+      - run: go build ./...
+      - run: go vet ./...
+      - name: staticcheck
+        run: |
+          go install honnef.co/go/tools/cmd/staticcheck@latest
+          staticcheck ./...
+      - name: Test with coverage
+        run: |
+          pkgs=$(go list ./... | grep -v '/examples')
+          go test -race -covermode=atomic -coverprofile=cover.out $pkgs
+      - name: Coverage gate
+        if: matrix.go == '1.23'
+        run: |
+          total=$(go tool cover -func=cover.out | awk '/^total:/ {print $3}' | tr -d '%')
+          echo "total coverage: ${total}%"
+          awk -v t="$total" 'BEGIN { exit (t+0 >= 95) ? 0 : 1 }' || {
+            echo "coverage ${total}% is below the 95% gate"
+            exit 1
+          }
