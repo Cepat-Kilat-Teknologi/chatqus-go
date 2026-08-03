@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -152,5 +153,84 @@ func TestContactsAll(t *testing.T) {
 	}
 	if gotPath != "/api/contacts" {
 		t.Errorf("path = %q, want /api/contacts", gotPath)
+	}
+}
+
+// The server clamps per_page to 100. An unclamped paginator would ask for 200,
+// get a full-but-short 100-item page back, and mistake it for the last page —
+// silently dropping every item after the first hundred.
+func TestPaginateClampsPageSizeToServerMaximum(t *testing.T) {
+	var perPages []string
+	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		perPages = append(perPages, r.URL.Query().Get("per_page"))
+		switch r.URL.Query().Get("page") {
+		case "1":
+			_, _ = w.Write([]byte(conversationPage(100, "a"))) // server-clamped full page
+		case "2":
+			_, _ = w.Write([]byte(conversationPage(3, "b"))) // genuine short page
+		default:
+			t.Errorf("unexpected page %q", r.URL.Query().Get("page"))
+			_, _ = w.Write([]byte(`[]`))
+		}
+	})
+
+	count := 0
+	for _, err := range Paginate[Conversation](context.Background(), c, "/api/conversations", nil, 200) {
+		if err != nil {
+			t.Fatalf("iteration error: %v", err)
+		}
+		count++
+	}
+
+	if count != 103 {
+		t.Errorf("yielded %d items, want 103 — a clamped page must not end iteration", count)
+	}
+	for _, got := range perPages {
+		if got != "100" {
+			t.Errorf("per_page = %q, want 100", got)
+		}
+	}
+}
+
+func TestClampPageSize(t *testing.T) {
+	cases := []struct{ in, want int }{
+		{-1, defaultPageSize},
+		{0, defaultPageSize},
+		{1, 1},
+		{maxPageSize, maxPageSize},
+		{maxPageSize + 1, maxPageSize},
+	}
+	for _, tc := range cases {
+		if got := clampPageSize(tc.in); got != tc.want {
+			t.Errorf("clampPageSize(%d) = %d, want %d", tc.in, got, tc.want)
+		}
+	}
+}
+
+// An over-large PerPage on the params must be clamped too, not just a direct
+// Paginate call.
+func TestConversationsAllClampsPageSize(t *testing.T) {
+	var gotPerPage string
+	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		gotPerPage = r.URL.Query().Get("per_page")
+		_, _ = w.Write([]byte(`[]`))
+	})
+	for range c.Conversations.All(context.Background(), &ConversationListParams{PerPage: 500}) {
+		t.Fatal("expected no items")
+	}
+	if gotPerPage != "100" {
+		t.Errorf("per_page = %q, want 100", gotPerPage)
+	}
+}
+
+// pageQuery must not mutate the caller's filter values.
+func TestPageQueryLeavesBaseUntouched(t *testing.T) {
+	base := url.Values{"status": {"open"}}
+	got := pageQuery(base, 2, 25)
+	if len(base) != 1 || base.Get("page") != "" || base.Get("per_page") != "" {
+		t.Errorf("base = %v, want it unchanged", base)
+	}
+	if got.Get("status") != "open" || got.Get("page") != "2" || got.Get("per_page") != "25" {
+		t.Errorf("pageQuery = %v, want the filter plus page=2 and per_page=25", got)
 	}
 }

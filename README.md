@@ -145,7 +145,9 @@ for contact, err := range client.Contacts.All(ctx, &omnistream.ContactListParams
 ```
 
 Iteration stops after the first error, when the context is done, or when the
-loop body breaks.
+loop body breaks. The page size is clamped to **100**, the largest page the
+server honours — asking for more would come back clamped anyway, and the
+paginator would mistake that short page for the end of the data.
 
 ### Typed errors
 
