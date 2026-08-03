@@ -325,6 +325,3 @@ func decodeResponse(status int, body []byte, out any) error {
 	}
 	return nil
 }
-
-// Placeholder service types, replaced by their own files in later tasks.
-type APIKeysService struct{ client *Client }
