@@ -1,8 +1,9 @@
 # Changelog
 
-## v0.1.0 — unreleased
+## v0.1.0 — 2026-08-04
 
-Initial release.
+Initial release. Every typed service is verified against a live API by
+`make smoke`, not only against the OpenAPI spec.
 
 - API-key authenticated client with per-attempt timeouts and configurable retries
 - Retries with exponential backoff, full jitter, and `Retry-After` support
@@ -26,3 +27,5 @@ Initial release.
   `http.Handler` that dispatches typed events. `webhook.NewHandler` returns an
   error for an empty secret rather than silently rejecting every delivery
 - Zero dependencies
+- `make smoke` — a live-API smoke test over every typed service, asserting on
+  decoded field values rather than on a nil error

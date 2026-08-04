@@ -348,7 +348,25 @@ request body may not be replayable.
 ## Development
 
 ```bash
-go build ./...
-go vet ./...
-go test ./...
+make check     # tests with -race, vet, staticcheck, and the coverage gate
 ```
+
+### Smoke test
+
+The unit tests assert against response bodies the tests themselves write, so
+they cannot see a wrong wire contract — they will happily agree with a mistaken
+idea of what the API returns. `make smoke` is the only check that reads a body
+the SDK did not write, and it asserts on decoded field values rather than on
+`err == nil`.
+
+```bash
+OMNISTREAM_API_KEY=os_... OMNISTREAM_BASE_URL=https://your-host make smoke
+```
+
+It exercises every typed service read-only. Pass `SEND=1` to additionally
+deliver one real message to the first open conversation — that reaches a real
+customer, so it is opt-in.
+
+**Run it before tagging a release.** Three separate response-shape bugs reached
+the eve of v0.1.0 despite a full review pass; this test caught the last of them
+on its first run.
