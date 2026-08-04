@@ -2,6 +2,7 @@ package omnistream
 
 import (
 	"encoding/json"
+	"fmt"
 	"time"
 )
 
@@ -94,7 +95,11 @@ type Conversation struct {
 
 // Message is a single chat message.
 type Message struct {
-	// ID is the MongoDB ObjectId hex string.
+	// ID is the MongoDB ObjectId as a hex string.
+	//
+	// On the wire it arrives as MongoDB extended JSON — `{"$oid": "<hex>"}` —
+	// because the server serialises a bson ObjectId directly. Message's
+	// UnmarshalJSON flattens that, so callers only ever see the hex.
 	ID             string           `json:"_id,omitempty"`
 	ConversationID string           `json:"conversation_id"`
 	ExternalID     *string          `json:"external_id,omitempty"`
@@ -105,6 +110,10 @@ type Message struct {
 	Content     json.RawMessage `json:"content"`
 	Status      MessageStatus   `json:"status"`
 	SenderPhone *string         `json:"sender_phone,omitempty"`
+	// SentByAgentID identifies the agent who sent an outbound message.
+	SentByAgentID *string `json:"sent_by_agent_id,omitempty"`
+	// SentByAgentName is that agent's display name.
+	SentByAgentName *string `json:"sent_by_agent_name,omitempty"`
 	// ErrorMessage is set only when Status is StatusFailed.
 	ErrorMessage *string         `json:"error_message,omitempty"`
 	ErrorCode    *string         `json:"error_code,omitempty"`
@@ -113,19 +122,79 @@ type Message struct {
 	CreatedAt    time.Time       `json:"created_at"`
 }
 
-// Text decodes the message content as a text payload. The second return value
-// is false when the content is absent, not JSON, or carries no "text" field.
+// UnmarshalJSON decodes a message, accepting either form of the `_id` field.
+//
+// The server emits a bson ObjectId as MongoDB extended JSON, `{"$oid": "<hex>"}`,
+// on the conversation-messages endpoint, while the search endpoint emits the
+// bare hex string. Decoding `_id` straight into a Go string fails on the
+// former with "cannot unmarshal object into ... of type string", so both
+// shapes are handled here and flattened to the hex.
+func (m *Message) UnmarshalJSON(data []byte) error {
+	// A distinct type breaks the recursion into this method.
+	type messageAlias Message
+	var raw struct {
+		messageAlias
+		ID json.RawMessage `json:"_id"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	*m = Message(raw.messageAlias)
+
+	id, err := decodeObjectID(raw.ID)
+	if err != nil {
+		return err
+	}
+	m.ID = id
+	return nil
+}
+
+// decodeObjectID reads a MongoDB ObjectId in either the bare-hex or the
+// extended-JSON form. An absent or null value yields the empty string.
+func decodeObjectID(raw json.RawMessage) (string, error) {
+	if len(raw) == 0 || string(raw) == "null" {
+		return "", nil
+	}
+	var hex string
+	if err := json.Unmarshal(raw, &hex); err == nil {
+		return hex, nil
+	}
+	var extended struct {
+		OID string `json:"$oid"`
+	}
+	if err := json.Unmarshal(raw, &extended); err != nil {
+		return "", fmt.Errorf("omnistream: decode message _id: %w", err)
+	}
+	return extended.OID, nil
+}
+
+// Text decodes the message content as a text payload, returning false when the
+// content is absent, is not JSON, or carries no text.
+//
+// It accepts both keys the platform uses. Outbound sends built by TextMessage
+// carry "text", which the gateway prefers; every message the API returns
+// carries "body", because that is what the channel engines normalise inbound
+// and outbound content to before storing it. A reader that only looked for
+// "text" would return false for every stored message.
 func (m Message) Text() (string, bool) {
 	if len(m.Content) == 0 {
 		return "", false
 	}
 	var payload struct {
 		Text *string `json:"text"`
+		Body *string `json:"body"`
 	}
-	if err := json.Unmarshal(m.Content, &payload); err != nil || payload.Text == nil {
+	if err := json.Unmarshal(m.Content, &payload); err != nil {
 		return "", false
 	}
-	return *payload.Text, true
+	switch {
+	case payload.Text != nil:
+		return *payload.Text, true
+	case payload.Body != nil:
+		return *payload.Body, true
+	default:
+		return "", false
+	}
 }
 
 // MessageListResponse is one cursor-paginated page of messages.

@@ -202,3 +202,97 @@ func TestAPIKeyUnmarshalNullableTimes(t *testing.T) {
 		t.Errorf("AllowedIPs = %v, want [203.0.113.0/24]", k.AllowedIPs)
 	}
 }
+
+// The conversation-messages endpoint serialises a bson ObjectId as MongoDB
+// extended JSON. Decoding `_id` straight into a string fails against the live
+// API — this is the shape staging actually returns.
+func TestMessageUnmarshalExtendedJSONObjectID(t *testing.T) {
+	raw := `{
+		"_id": {"$oid": "6a633aa238e98042e7f8a85c"},
+		"conversation_id": "6231a4f8-5d57-4526-b3aa-8554bd585700",
+		"direction": "outbound",
+		"type": "text",
+		"content": {"body": "halo"},
+		"status": "delivered",
+		"sent_by_agent_id": "cb8611b2-6527-4502-bd37-36e237e3ae6d",
+		"sent_by_agent_name": "Dina",
+		"created_at": "2026-07-24T04:00:03.676588407Z"
+	}`
+	var m Message
+	if err := json.Unmarshal([]byte(raw), &m); err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+	if m.ID != "6a633aa238e98042e7f8a85c" {
+		t.Errorf("ID = %q, want the flattened hex", m.ID)
+	}
+	if m.Status != StatusDelivered {
+		t.Errorf("Status = %q, want delivered", m.Status)
+	}
+	if m.SentByAgentName == nil || *m.SentByAgentName != "Dina" {
+		t.Errorf("SentByAgentName = %v, want \"Dina\"", m.SentByAgentName)
+	}
+	if m.CreatedAt.Year() != 2026 {
+		t.Errorf("CreatedAt = %v, want a 2026 timestamp", m.CreatedAt)
+	}
+}
+
+// The search endpoint emits the bare hex instead, so both forms must decode.
+func TestMessageUnmarshalBareHexObjectID(t *testing.T) {
+	var m Message
+	if err := json.Unmarshal([]byte(`{"_id":"6a62e2736fe73edc133368b0","conversation_id":"c1","direction":"inbound","type":"text","content":{},"status":"read","created_at":"2026-07-24T03:56:34Z"}`), &m); err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+	if m.ID != "6a62e2736fe73edc133368b0" {
+		t.Errorf("ID = %q, want the bare hex preserved", m.ID)
+	}
+}
+
+func TestMessageUnmarshalMissingOrNullObjectID(t *testing.T) {
+	for _, raw := range []string{
+		`{"conversation_id":"c1","direction":"inbound","type":"text","content":{},"status":"read","created_at":"2026-07-24T03:56:34Z"}`,
+		`{"_id":null,"conversation_id":"c1","direction":"inbound","type":"text","content":{},"status":"read","created_at":"2026-07-24T03:56:34Z"}`,
+	} {
+		var m Message
+		if err := json.Unmarshal([]byte(raw), &m); err != nil {
+			t.Fatalf("Unmarshal(%s): %v", raw[:20], err)
+		}
+		if m.ID != "" {
+			t.Errorf("ID = %q, want empty", m.ID)
+		}
+	}
+}
+
+func TestMessageUnmarshalRejectsUnusableObjectID(t *testing.T) {
+	var m Message
+	err := json.Unmarshal([]byte(`{"_id":12345,"conversation_id":"c1","direction":"inbound","type":"text","content":{},"status":"read","created_at":"2026-07-24T03:56:34Z"}`), &m)
+	if err == nil {
+		t.Error("Unmarshal of a numeric _id returned nil error, want an error")
+	}
+}
+
+// Every message the API returns carries "body", not "text" — a reader that
+// only looked for "text" would return false for all real data.
+func TestMessageTextReadsBody(t *testing.T) {
+	m := Message{Content: json.RawMessage(`{"body":"halo"}`)}
+	got, ok := m.Text()
+	if !ok || got != "halo" {
+		t.Errorf("Text() = (%q, %v), want (\"halo\", true)", got, ok)
+	}
+}
+
+func TestMessageTextPrefersTextOverBody(t *testing.T) {
+	m := Message{Content: json.RawMessage(`{"text":"dari text","body":"dari body"}`)}
+	got, ok := m.Text()
+	if !ok || got != "dari text" {
+		t.Errorf("Text() = (%q, %v), want (\"dari text\", true)", got, ok)
+	}
+}
+
+// A template payload carries "body" alongside other keys and is still readable.
+func TestMessageTextOnTemplatePayload(t *testing.T) {
+	m := Message{Content: json.RawMessage(`{"name":"hello_world","language":{"code":"en_US"},"body":"Welcome"}`)}
+	got, ok := m.Text()
+	if !ok || got != "Welcome" {
+		t.Errorf("Text() = (%q, %v), want (\"Welcome\", true)", got, ok)
+	}
+}
