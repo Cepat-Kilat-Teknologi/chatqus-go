@@ -17,6 +17,11 @@ func TestTemplateListParamsToQuery(t *testing.T) {
 	if got.Encode() != want.Encode() {
 		t.Errorf("toQuery() = %v, want %v", got, want)
 	}
+	got = (&TemplateListParams{IntegrationAccountID: "acc-1"}).toQuery()
+	want = url.Values{"integration_account_id": {"acc-1"}}
+	if got.Encode() != want.Encode() {
+		t.Errorf("toQuery() = %v, want %v", got, want)
+	}
 }
 
 func TestTemplatesList(t *testing.T) {

@@ -16,6 +16,10 @@ type TemplateListParams struct {
 	Category string
 	// WabaID filters to one WhatsApp Business Account.
 	WabaID string
+	// IntegrationAccountID filters to the templates of that WhatsApp
+	// account's Business Account: the ones a send through it can use. The
+	// server answers 404 for an account that is unknown or inactive.
+	IntegrationAccountID string
 }
 
 func (p *TemplateListParams) toQuery() url.Values {
@@ -31,6 +35,9 @@ func (p *TemplateListParams) toQuery() url.Values {
 	}
 	if p.WabaID != "" {
 		q.Set("waba_id", p.WabaID)
+	}
+	if p.IntegrationAccountID != "" {
+		q.Set("integration_account_id", p.IntegrationAccountID)
 	}
 	return q
 }

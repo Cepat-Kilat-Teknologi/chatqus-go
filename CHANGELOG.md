@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- `TemplateListParams.IntegrationAccountID` lists only the templates of that
+  WhatsApp account's Business Account (`integration_account_id` query). Needs a
+  server that supports the filter; an older one ignores it and returns every
+  template of the workspace.
+
 ## v0.1.0 — 2026-08-04
 
 Initial release. Every typed service is verified against a live API by
