@@ -1,4 +1,4 @@
-// Command smoke exercises every typed service of the OmniStream Go SDK
+// Command smoke exercises every typed service of the Chatqus Go SDK
 // against a live API and asserts on DECODED FIELD VALUES, not on err == nil.
 //
 // That distinction is the whole point. The two Critical bugs found in review —
@@ -21,7 +21,7 @@ import (
 	"strings"
 	"time"
 
-	omnistream "github.com/Cepat-Kilat-Teknologi/omnistream-go"
+	chatqus "github.com/Cepat-Kilat-Teknologi/chatqus-go"
 )
 
 var (
@@ -44,7 +44,7 @@ func section(name string) { fmt.Printf("\n── %s\n", name) }
 
 func fatal(stage string, err error) {
 	failures++
-	var apiErr *omnistream.APIError
+	var apiErr *chatqus.APIError
 	if errors.As(err, &apiErr) {
 		fmt.Printf("  FAIL  %-52s HTTP %d code=%d: %s\n", stage, apiErr.StatusCode, apiErr.Code, apiErr.Message)
 		return
@@ -56,17 +56,17 @@ func main() {
 	send := flag.Bool("send", false, "also send one real message to the first open conversation")
 	flag.Parse()
 
-	apiKey := os.Getenv("OMNISTREAM_API_KEY")
-	baseURL := os.Getenv("OMNISTREAM_BASE_URL")
+	apiKey := os.Getenv("CHATQUS_API_KEY")
+	baseURL := os.Getenv("CHATQUS_BASE_URL")
 	if apiKey == "" || baseURL == "" {
-		fmt.Fprintln(os.Stderr, "set OMNISTREAM_API_KEY and OMNISTREAM_BASE_URL")
+		fmt.Fprintln(os.Stderr, "set CHATQUS_API_KEY and CHATQUS_BASE_URL")
 		os.Exit(2)
 	}
 
-	client, err := omnistream.NewClient(apiKey,
-		omnistream.WithBaseURL(baseURL),
-		omnistream.WithUserAgent("omnistream-go-smoke/1.0"),
-		omnistream.WithTimeout(20*time.Second),
+	client, err := chatqus.NewClient(apiKey,
+		chatqus.WithBaseURL(baseURL),
+		chatqus.WithUserAgent("chatqus-go-smoke/1.0"),
+		chatqus.WithTimeout(20*time.Second),
 	)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "build client: %v\n", err)
@@ -82,7 +82,7 @@ func main() {
 
 	// ── Conversations ────────────────────────────────────────────────────
 	section("Conversations")
-	convs, err := client.Conversations.List(ctx, &omnistream.ConversationListParams{PerPage: 5})
+	convs, err := client.Conversations.List(ctx, &chatqus.ConversationListParams{PerPage: 5})
 	if err != nil {
 		fatal("Conversations.List", err)
 	} else {
@@ -92,9 +92,9 @@ func main() {
 			firstConvID = c.ID
 			check("  .ID populated", c.ID != "", c.ID)
 			check("  .ContactChannel populated", c.ContactChannel != "", c.ContactChannel)
-			validStatus := c.Status == omnistream.ConversationOpen ||
-				c.Status == omnistream.ConversationSnoozed ||
-				c.Status == omnistream.ConversationResolved
+			validStatus := c.Status == chatqus.ConversationOpen ||
+				c.Status == chatqus.ConversationSnoozed ||
+				c.Status == chatqus.ConversationResolved
 			check("  .Status is a live enum value", validStatus, string(c.Status))
 			check("  .LastMessageAt decoded", !c.LastMessageAt.IsZero(), c.LastMessageAt.Format(time.RFC3339))
 			check("  .CreatedAt decoded", !c.CreatedAt.IsZero(), c.CreatedAt.Format(time.RFC3339))
@@ -112,7 +112,7 @@ func main() {
 			check("  .ContactID populated", conv.ContactID != "", conv.ContactID)
 		}
 
-		page, err := client.Conversations.Messages(ctx, firstConvID, &omnistream.MessageListParams{Limit: 5})
+		page, err := client.Conversations.Messages(ctx, firstConvID, &chatqus.MessageListParams{Limit: 5})
 		if err != nil {
 			fatal("Conversations.Messages", err)
 		} else {
@@ -131,7 +131,7 @@ func main() {
 
 	// Iterator: pull a bounded number of pages.
 	convCount := 0
-	for c, err := range client.Conversations.All(ctx, &omnistream.ConversationListParams{PerPage: 5}) {
+	for c, err := range client.Conversations.All(ctx, &chatqus.ConversationListParams{PerPage: 5}) {
 		if err != nil {
 			fatal("Conversations.All", err)
 			break
@@ -149,7 +149,7 @@ func main() {
 
 	// ── Contacts — this is where Critical bug C1 lived ───────────────────
 	section("Contacts (C1: response was a pagination envelope, not an array)")
-	contacts, err := client.Contacts.List(ctx, &omnistream.ContactListParams{PerPage: 5})
+	contacts, err := client.Contacts.List(ctx, &chatqus.ContactListParams{PerPage: 5})
 	if err != nil {
 		fatal("Contacts.List", err)
 	} else {
@@ -163,7 +163,7 @@ func main() {
 		}
 	}
 
-	cpage, err := client.Contacts.ListPage(ctx, &omnistream.ContactListParams{PerPage: 5})
+	cpage, err := client.Contacts.ListPage(ctx, &chatqus.ContactListParams{PerPage: 5})
 	if err != nil {
 		fatal("Contacts.ListPage", err)
 	} else {
@@ -174,7 +174,7 @@ func main() {
 	}
 
 	contactCount := 0
-	for k, err := range client.Contacts.All(ctx, &omnistream.ContactListParams{PerPage: 5}) {
+	for k, err := range client.Contacts.All(ctx, &chatqus.ContactListParams{PerPage: 5}) {
 		if err != nil {
 			fatal("Contacts.All", err)
 			break
@@ -194,7 +194,7 @@ func main() {
 	// ── Message search — this is where Critical bug C2 lived ─────────────
 	section("Message search (C2: envelope + different item type + page/per_page, not limit)")
 	for _, q := range []string{"a", "halo", "invoice"} {
-		res, err := client.Messages.Search(ctx, &omnistream.MessageSearchParams{Query: q, PerPage: 5})
+		res, err := client.Messages.Search(ctx, &chatqus.MessageSearchParams{Query: q, PerPage: 5})
 		if err != nil {
 			fatal(fmt.Sprintf("Messages.Search(%q)", q), err)
 			continue
@@ -215,7 +215,7 @@ func main() {
 	}
 
 	// per_page must actually take effect; `limit` used to be ignored silently.
-	if res, err := client.Messages.Search(ctx, &omnistream.MessageSearchParams{Query: "a", PerPage: 1}); err != nil {
+	if res, err := client.Messages.Search(ctx, &chatqus.MessageSearchParams{Query: "a", PerPage: 1}); err != nil {
 		fatal("Messages.Search(per_page=1)", err)
 	} else {
 		check("Messages.Search honours per_page", res.PerPage == 1 && len(res.Results) <= 1,
@@ -260,10 +260,10 @@ func main() {
 	switch {
 	case err == nil:
 		check("missing conversation surfaces an error", false, "got nil error")
-	case omnistream.IsNotFound(err):
+	case chatqus.IsNotFound(err):
 		check("missing conversation surfaces IsNotFound", true, "404")
 	default:
-		var apiErr *omnistream.APIError
+		var apiErr *chatqus.APIError
 		if errors.As(err, &apiErr) {
 			check("missing conversation surfaces a typed APIError", true,
 				fmt.Sprintf("HTTP %d (not 404, but typed)", apiErr.StatusCode))
@@ -278,13 +278,13 @@ func main() {
 		if firstConvID == "" {
 			check("send skipped", false, "no conversation available")
 		} else {
-			key, err := omnistream.NewIdempotencyKey()
+			key, err := chatqus.NewIdempotencyKey()
 			if err != nil {
 				fatal("NewIdempotencyKey", err)
 			} else {
 				msg, err := client.Conversations.SendMessage(ctx, firstConvID,
-					omnistream.TextMessage("Smoke test SDK Go — abaikan pesan ini."),
-					omnistream.WithIdempotencyKey(key))
+					chatqus.TextMessage("Smoke test SDK Go — abaikan pesan ini."),
+					chatqus.WithIdempotencyKey(key))
 				if err != nil {
 					fatal("Conversations.SendMessage", err)
 				} else {

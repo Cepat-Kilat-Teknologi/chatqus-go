@@ -10,18 +10,18 @@ import (
 	"os"
 	"time"
 
-	omnistream "github.com/Cepat-Kilat-Teknologi/omnistream-go"
+	chatqus "github.com/Cepat-Kilat-Teknologi/chatqus-go"
 )
 
 func main() {
-	opts := []omnistream.Option{omnistream.WithUserAgent("send-message-example/1.0")}
+	opts := []chatqus.Option{chatqus.WithUserAgent("send-message-example/1.0")}
 	// WithBaseURL rejects an empty string, so only override the default when
 	// the variable is actually set.
-	if base := os.Getenv("OMNISTREAM_BASE_URL"); base != "" {
-		opts = append(opts, omnistream.WithBaseURL(base))
+	if base := os.Getenv("CHATQUS_BASE_URL"); base != "" {
+		opts = append(opts, chatqus.WithBaseURL(base))
 	}
 
-	client, err := omnistream.NewClient(os.Getenv("OMNISTREAM_API_KEY"), opts...)
+	client, err := chatqus.NewClient(os.Getenv("CHATQUS_API_KEY"), opts...)
 	if err != nil {
 		log.Fatalf("build client: %v", err)
 	}
@@ -29,8 +29,8 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 
-	convs, err := client.Conversations.List(ctx, &omnistream.ConversationListParams{
-		Status:  omnistream.ConversationOpen,
+	convs, err := client.Conversations.List(ctx, &chatqus.ConversationListParams{
+		Status:  chatqus.ConversationOpen,
 		PerPage: 1,
 	})
 	if err != nil {
@@ -40,17 +40,17 @@ func main() {
 		log.Fatal("no open conversations")
 	}
 
-	key, err := omnistream.NewIdempotencyKey()
+	key, err := chatqus.NewIdempotencyKey()
 	if err != nil {
 		log.Fatalf("generate idempotency key: %v", err)
 	}
 
 	msg, err := client.Conversations.SendMessage(ctx, convs[0].ID,
-		omnistream.TextMessage("Halo! Ada yang bisa kami bantu?"),
-		omnistream.WithIdempotencyKey(key),
+		chatqus.TextMessage("Halo! Ada yang bisa kami bantu?"),
+		chatqus.WithIdempotencyKey(key),
 	)
 	if err != nil {
-		var apiErr *omnistream.APIError
+		var apiErr *chatqus.APIError
 		if errors.As(err, &apiErr) {
 			log.Fatalf("send failed with status %d: %s", apiErr.StatusCode, apiErr.Message)
 		}

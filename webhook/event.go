@@ -8,7 +8,7 @@ import (
 // EventType identifies what happened.
 type EventType string
 
-// Event types emitted by the OmniStream webhook dispatcher.
+// Event types emitted by the Chatqus webhook dispatcher.
 const (
 	EventMessageReceived      EventType = "message.received"
 	EventMessageSent          EventType = "message.sent"

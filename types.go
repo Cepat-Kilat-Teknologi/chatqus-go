@@ -1,4 +1,4 @@
-package omnistream
+package chatqus
 
 import (
 	"encoding/json"
@@ -163,7 +163,7 @@ func decodeObjectID(raw json.RawMessage) (string, error) {
 		OID string `json:"$oid"`
 	}
 	if err := json.Unmarshal(raw, &extended); err != nil {
-		return "", fmt.Errorf("omnistream: decode message _id: %w", err)
+		return "", fmt.Errorf("chatqus: decode message _id: %w", err)
 	}
 	return extended.OID, nil
 }
@@ -266,7 +266,7 @@ func TextMessage(text string) SendMessageRequest {
 	}{Text: text})
 	if err != nil {
 		// Marshalling a struct of strings cannot fail.
-		panic("omnistream: marshal text content: " + err.Error())
+		panic("chatqus: marshal text content: " + err.Error())
 	}
 	return SendMessageRequest{Type: MessageTypeText, Content: content}
 }
@@ -278,7 +278,7 @@ func ImageMessage(url, caption string) SendMessageRequest {
 		Caption string `json:"caption,omitempty"`
 	}{URL: url, Caption: caption})
 	if err != nil {
-		panic("omnistream: marshal image content: " + err.Error())
+		panic("chatqus: marshal image content: " + err.Error())
 	}
 	return SendMessageRequest{Type: MessageTypeImage, Content: content}
 }

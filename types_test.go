@@ -1,4 +1,4 @@
-package omnistream
+package chatqus
 
 import (
 	"encoding/json"

@@ -1,3 +1,3 @@
-module github.com/Cepat-Kilat-Teknologi/omnistream-go
+module github.com/Cepat-Kilat-Teknologi/chatqus-go
 
 go 1.23

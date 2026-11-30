@@ -26,11 +26,11 @@ cover:
 # on its first run. Run it before every tag, and read the failures rather
 # than the exit code alone.
 #
-#   OMNISTREAM_API_KEY=os_... OMNISTREAM_BASE_URL=https://host make smoke
+#   CHATQUS_API_KEY=os_... CHATQUS_BASE_URL=https://host make smoke
 #
 # Read-only. Pass SEND=1 to also deliver one real message to the first open
 # conversation — that reaches a real customer, so it is opt-in.
 smoke:
-	@test -n "$$OMNISTREAM_API_KEY" || (echo "set OMNISTREAM_API_KEY" && exit 2)
-	@test -n "$$OMNISTREAM_BASE_URL" || (echo "set OMNISTREAM_BASE_URL" && exit 2)
+	@test -n "$$CHATQUS_API_KEY" || (echo "set CHATQUS_API_KEY" && exit 2)
+	@test -n "$$CHATQUS_BASE_URL" || (echo "set CHATQUS_BASE_URL" && exit 2)
 	go run ./examples/smoke $(if $(SEND),-send,)

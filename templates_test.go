@@ -1,4 +1,4 @@
-package omnistream
+package chatqus
 
 import (
 	"context"
@@ -14,6 +14,11 @@ func TestTemplateListParamsToQuery(t *testing.T) {
 	}
 	got := (&TemplateListParams{Status: "APPROVED", Category: "UTILITY", WabaID: "waba-1"}).toQuery()
 	want := url.Values{"status": {"APPROVED"}, "category": {"UTILITY"}, "waba_id": {"waba-1"}}
+	if got.Encode() != want.Encode() {
+		t.Errorf("toQuery() = %v, want %v", got, want)
+	}
+	got = (&TemplateListParams{IntegrationAccountID: "acc-1"}).toQuery()
+	want = url.Values{"integration_account_id": {"acc-1"}}
 	if got.Encode() != want.Encode() {
 		t.Errorf("toQuery() = %v, want %v", got, want)
 	}

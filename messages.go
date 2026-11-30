@@ -1,4 +1,4 @@
-package omnistream
+package chatqus
 
 import (
 	"context"
@@ -73,7 +73,7 @@ func (p *MessageSearchParams) toQuery() url.Values {
 // page, so the SDK rejects it rather than spending a round trip on it.
 func (s *MessagesService) Search(ctx context.Context, params *MessageSearchParams) (*MessageSearchPage, error) {
 	if params == nil || strings.TrimSpace(params.Query) == "" {
-		return nil, errors.New("omnistream: search query must not be empty")
+		return nil, errors.New("chatqus: search query must not be empty")
 	}
 	var out MessageSearchPage
 	if err := s.client.Get(ctx, "/api/messages/search", params.toQuery(), &out); err != nil {
