@@ -1,6 +1,6 @@
-// Package omnistream is the official Go client for the OmniStream
+// Package chatqus is the official Go client for the Chatqus
 // omnichannel CRM REST API.
-package omnistream
+package chatqus
 
 import (
 	"encoding/json"
@@ -32,7 +32,7 @@ type APIError struct {
 
 // Error implements the error interface.
 func (e *APIError) Error() string {
-	return fmt.Sprintf("omnistream: %s (status %d, code %d)", e.Message, e.StatusCode, e.Code)
+	return fmt.Sprintf("chatqus: %s (status %d, code %d)", e.Message, e.StatusCode, e.Code)
 }
 
 // NetworkError is returned when a request never produced an HTTP response —
@@ -50,9 +50,9 @@ type NetworkError struct {
 // Error implements the error interface.
 func (e *NetworkError) Error() string {
 	if e.TimedOut {
-		return fmt.Sprintf("omnistream: %s: timed out: %v", e.Op, e.Err)
+		return fmt.Sprintf("chatqus: %s: timed out: %v", e.Op, e.Err)
 	}
-	return fmt.Sprintf("omnistream: %s: %v", e.Op, e.Err)
+	return fmt.Sprintf("chatqus: %s: %v", e.Op, e.Err)
 }
 
 // Unwrap exposes the underlying cause to errors.Is and errors.As.

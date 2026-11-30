@@ -1,4 +1,4 @@
-package omnistream
+package chatqus
 
 import (
 	"bytes"
@@ -14,7 +14,7 @@ import (
 )
 
 // Version is the SDK version, reported in the User-Agent header.
-const Version = "0.1.0"
+const Version = "0.2.0"
 
 // Client defaults.
 const (
@@ -26,7 +26,7 @@ const (
 	DefaultMaxRetries = 2
 )
 
-// Client is an OmniStream API client. It is safe for concurrent use.
+// Client is an Chatqus API client. It is safe for concurrent use.
 type Client struct {
 	apiKey     string
 	baseURL    string
@@ -59,10 +59,10 @@ func WithBaseURL(raw string) Option {
 		trimmed := strings.TrimRight(raw, "/")
 		parsed, err := url.Parse(trimmed)
 		if err != nil {
-			return fmt.Errorf("omnistream: invalid base URL %q: %w", raw, err)
+			return fmt.Errorf("chatqus: invalid base URL %q: %w", raw, err)
 		}
 		if parsed.Scheme == "" || parsed.Host == "" {
-			return fmt.Errorf("omnistream: base URL %q needs a scheme and host", raw)
+			return fmt.Errorf("chatqus: base URL %q needs a scheme and host", raw)
 		}
 		c.baseURL = trimmed
 		return nil
@@ -75,7 +75,7 @@ func WithBaseURL(raw string) Option {
 func WithTimeout(d time.Duration) Option {
 	return func(c *Client) error {
 		if d <= 0 {
-			return errors.New("omnistream: timeout must be positive")
+			return errors.New("chatqus: timeout must be positive")
 		}
 		c.timeout = d
 		return nil
@@ -87,7 +87,7 @@ func WithTimeout(d time.Duration) Option {
 func WithMaxRetries(n int) Option {
 	return func(c *Client) error {
 		if n < 0 {
-			return errors.New("omnistream: maxRetries must not be negative")
+			return errors.New("chatqus: maxRetries must not be negative")
 		}
 		c.maxRetries = n
 		return nil
@@ -104,7 +104,7 @@ func WithMaxRetries(n int) Option {
 func WithHTTPClient(hc *http.Client) Option {
 	return func(c *Client) error {
 		if hc == nil {
-			return errors.New("omnistream: http client must not be nil")
+			return errors.New("chatqus: http client must not be nil")
 		}
 		c.httpClient = hc
 		return nil
@@ -115,20 +115,20 @@ func WithHTTPClient(hc *http.Client) Option {
 func WithUserAgent(ua string) Option {
 	return func(c *Client) error {
 		if ua == "" {
-			return errors.New("omnistream: user agent must not be empty")
+			return errors.New("chatqus: user agent must not be empty")
 		}
 		c.userAgent = defaultUserAgent() + " " + ua
 		return nil
 	}
 }
 
-func defaultUserAgent() string { return "omnistream-go/" + Version }
+func defaultUserAgent() string { return "chatqus-go/" + Version }
 
 // NewClient builds a client authenticated with a REST API key. Create keys in
-// the OmniStream dashboard under Developer, API Keys.
+// the Chatqus dashboard under Developer, API Keys.
 func NewClient(apiKey string, opts ...Option) (*Client, error) {
 	if apiKey == "" {
-		return nil, errors.New("omnistream: apiKey is required")
+		return nil, errors.New("chatqus: apiKey is required")
 	}
 	c := &Client{
 		apiKey:     apiKey,
@@ -251,7 +251,7 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 	if body != nil {
 		encoded, err := json.Marshal(body)
 		if err != nil {
-			return fmt.Errorf("omnistream: marshal request body: %w", err)
+			return fmt.Errorf("chatqus: marshal request body: %w", err)
 		}
 		payload = encoded
 	}
@@ -307,7 +307,7 @@ func (c *Client) attempt(ctx context.Context, method, endpoint string, payload [
 
 	req, err := http.NewRequestWithContext(attemptCtx, method, endpoint, bodyReader)
 	if err != nil {
-		return 0, nil, nil, fmt.Errorf("omnistream: build request: %w", err)
+		return 0, nil, nil, fmt.Errorf("chatqus: build request: %w", err)
 	}
 	req.Header.Set("X-API-Key", c.apiKey)
 	req.Header.Set("Accept", "application/json")
@@ -361,7 +361,7 @@ func decodeResponse(status int, body []byte, out any) error {
 		return nil
 	}
 	if err := json.Unmarshal(body, out); err != nil {
-		return fmt.Errorf("omnistream: decode response: %w", err)
+		return fmt.Errorf("chatqus: decode response: %w", err)
 	}
 	return nil
 }

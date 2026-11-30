@@ -1,4 +1,4 @@
-package omnistream
+package chatqus
 
 import (
 	"context"
@@ -90,7 +90,7 @@ func TestNetworkErrorUnwraps(t *testing.T) {
 // directly to keep the CI coverage gate meaningful from the first commit.
 func TestAPIErrorString(t *testing.T) {
 	err := &APIError{StatusCode: 422, Code: 1042, Message: "name is required"}
-	want := "omnistream: name is required (status 422, code 1042)"
+	want := "chatqus: name is required (status 422, code 1042)"
 	if got := err.Error(); got != want {
 		t.Errorf("Error() = %q, want %q", got, want)
 	}

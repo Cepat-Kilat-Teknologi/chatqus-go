@@ -1,6 +1,9 @@
 package webhook
 
-import "testing"
+import (
+	"net/http"
+	"testing"
+)
 
 const testSecret = "whsec_test"
 
@@ -109,5 +112,27 @@ func TestVerifyWithRotationHandlesMissingPrevious(t *testing.T) {
 	primary := computeSignature(body, testSecret)
 	if !VerifyWithRotation(body, testSecret, primary, "") {
 		t.Error("an absent previous header must not break verification")
+	}
+}
+
+func TestSignaturesPrefersChatqusHeaders(t *testing.T) {
+	h := http.Header{}
+	h.Set(SignatureHeader, "sha256=new")
+	h.Set(LegacySignatureHeader, "sha256=old-name")
+	h.Set(LegacySignaturePreviousHeader, "sha256=prev-old-name")
+
+	current, previous := Signatures(h)
+	if current != "sha256=new" {
+		t.Errorf("current = %q, want the X-Chatqus-Signature value", current)
+	}
+	if previous != "sha256=prev-old-name" {
+		t.Errorf("previous = %q, want the legacy previous header as fallback", previous)
+	}
+}
+
+func TestSignaturesEmptyWithoutHeaders(t *testing.T) {
+	current, previous := Signatures(http.Header{})
+	if current != "" || previous != "" {
+		t.Errorf("Signatures(empty) = %q, %q; want both empty", current, previous)
 	}
 }

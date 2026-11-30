@@ -1,6 +1,6 @@
-# omnistream-go
+# chatqus-go
 
-Official **Go SDK** for the [OmniStream](https://github.com/Cepat-Kilat-Teknologi/omnistream)
+Official **Go SDK** for the [Chatqus](https://github.com/Cepat-Kilat-Teknologi/chatqus)
 omnichannel CRM API. The client handles auth, retries, pagination,
 idempotency and webhook verification; typed helpers cover five resources,
 and everything else is reachable through a generic escape hatch.
@@ -8,7 +8,7 @@ and everything else is reachable through a generic escape hatch.
 ## Install
 
 ```bash
-go get github.com/Cepat-Kilat-Teknologi/omnistream-go
+go get github.com/Cepat-Kilat-Teknologi/chatqus-go
 ```
 
 Requires Go 1.23 or newer. Zero third-party dependencies.
@@ -24,13 +24,13 @@ import (
 	"log"
 	"os"
 
-	omnistream "github.com/Cepat-Kilat-Teknologi/omnistream-go"
+	chatqus "github.com/Cepat-Kilat-Teknologi/chatqus-go"
 )
 
 func main() {
-	client, err := omnistream.NewClient(
-		os.Getenv("OMNISTREAM_API_KEY"),                         // create in Developer → API Keys
-		omnistream.WithBaseURL("https://your-omnistream-host"), // default http://localhost:3000
+	client, err := chatqus.NewClient(
+		os.Getenv("CHATQUS_API_KEY"),                         // create in Developer → API Keys
+		chatqus.WithBaseURL("https://your-chatqus-host"), // default http://localhost:3000
 	)
 	if err != nil {
 		log.Fatal(err)
@@ -39,8 +39,8 @@ func main() {
 	ctx := context.Background()
 
 	// Typed resource helpers
-	open, err := client.Conversations.List(ctx, &omnistream.ConversationListParams{
-		Status: omnistream.ConversationOpen,
+	open, err := client.Conversations.List(ctx, &chatqus.ConversationListParams{
+		Status: chatqus.ConversationOpen,
 	})
 	if err != nil {
 		log.Fatal(err)
@@ -49,7 +49,7 @@ func main() {
 		log.Fatal("no open conversations")
 	}
 
-	msg, err := client.Conversations.SendMessage(ctx, open[0].ID, omnistream.TextMessage("Hi! How can I help?"))
+	msg, err := client.Conversations.SendMessage(ctx, open[0].ID, chatqus.TextMessage("Hi! How can I help?"))
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -72,7 +72,7 @@ Every request sends your key as `X-API-Key`. Lock the key down with an **IP
 allow list** when you create it:
 
 ```go
-created, err := client.APIKeys.Create(ctx, omnistream.CreateAPIKeyRequest{
+created, err := client.APIKeys.Create(ctx, chatqus.CreateAPIKeyRequest{
     Name:       "billing-service",
     KeyType:    "rest",
     AllowedIPs: []string{"203.0.113.10"},
@@ -97,9 +97,9 @@ jitter. The retry rule depends on the method:
   the `Retry-After` header when present.
 
 ```go
-client, err := omnistream.NewClient(apiKey,
-    omnistream.WithMaxRetries(3),
-    omnistream.WithTimeout(15*time.Second),
+client, err := chatqus.NewClient(apiKey,
+    chatqus.WithMaxRetries(3),
+    chatqus.WithTimeout(15*time.Second),
 )
 ```
 
@@ -124,14 +124,14 @@ Pass an idempotency key so a `POST` can be safely retried on transient
 failures:
 
 ```go
-key, err := omnistream.NewIdempotencyKey()
+key, err := chatqus.NewIdempotencyKey()
 if err != nil {
     log.Fatal(err)
 }
 
 msg, err := client.Conversations.SendMessage(ctx, convID,
-    omnistream.TextMessage("hi"),
-    omnistream.WithIdempotencyKey(key),
+    chatqus.TextMessage("hi"),
+    chatqus.WithIdempotencyKey(key),
 )
 ```
 
@@ -145,7 +145,7 @@ methods still return one page; `All` methods wrap `Paginate` for the
 resources that support it:
 
 ```go
-for contact, err := range client.Contacts.All(ctx, &omnistream.ContactListParams{Search: "acme"}) {
+for contact, err := range client.Contacts.All(ctx, &chatqus.ContactListParams{Search: "acme"}) {
     if err != nil {
         log.Fatal(err)
     }
@@ -163,7 +163,7 @@ Contacts are the one listing the API wraps in a pagination envelope.
 `Contacts.ListPage` hands back the envelope when you need the totals:
 
 ```go
-page, err := client.Contacts.ListPage(ctx, &omnistream.ContactListParams{PerPage: 20})
+page, err := client.Contacts.ListPage(ctx, &chatqus.ContactListParams{PerPage: 20})
 if err != nil {
     log.Fatal(err)
 }
@@ -176,10 +176,10 @@ fmt.Printf("%d contacts on page %d of %d\n", len(page.Data), page.Page, page.Tot
 page of hits with the totals:
 
 ```go
-page, err := client.Messages.Search(ctx, &omnistream.MessageSearchParams{
+page, err := client.Messages.Search(ctx, &chatqus.MessageSearchParams{
     Query:     "invoice",
     Channel:   "whatsapp",
-    Direction: omnistream.DirectionInbound,
+    Direction: chatqus.DirectionInbound,
     From:      "2026-08-01T00:00:00Z",
     PerPage:   50, // server clamps to 1..50
 })
@@ -203,11 +203,11 @@ before rendering it.
 ```go
 _, err := client.Conversations.Get(ctx, "does-not-exist")
 if err != nil {
-    var apiErr *omnistream.APIError
-    if errors.As(err, &apiErr) && omnistream.IsNotFound(err) {
+    var apiErr *chatqus.APIError
+    if errors.As(err, &apiErr) && chatqus.IsNotFound(err) {
         // 404
     }
-    var netErr *omnistream.NetworkError
+    var netErr *chatqus.NetworkError
     if errors.As(err, &netErr) && netErr.TimedOut {
         // request timed out
     }
@@ -223,22 +223,22 @@ underlying cause.
 
 ### Webhook verification
 
-Verify inbound webhooks signed by the gateway (`X-Omnistream-Signature`,
+Verify inbound webhooks signed by the gateway (`X-Chatqus-Signature`,
 HMAC-SHA256 hex) **before** parsing the body — an unverified body is
 untrusted input. A webhook configured without a secret is delivered
 unsigned, and `Verify` rejects that case rather than accepting it.
 
 ```go
-import "github.com/Cepat-Kilat-Teknologi/omnistream-go/webhook"
+import "github.com/Cepat-Kilat-Teknologi/chatqus-go/webhook"
 
 // rawBody must be the exact bytes received — verify before json.Unmarshal.
-ok := webhook.Verify(rawBody, r.Header.Get(webhook.SignatureHeader), secret)
+// Signatures reads X-Chatqus-Signature, falling back to the pre-rename
+// X-Omnistream-Signature that older servers send.
+current, previous := webhook.Signatures(r.Header)
+ok := webhook.Verify(rawBody, current, secret)
 
 // During a secret rotation, accept the current OR previous signature:
-okRotating := webhook.VerifyWithRotation(rawBody, secret,
-    r.Header.Get(webhook.SignatureHeader),
-    r.Header.Get(webhook.SignaturePreviousHeader),
-)
+okRotating := webhook.VerifyWithRotation(rawBody, secret, current, previous)
 ```
 
 `Verify` takes the header value exactly as delivered, `sha256=` prefix included,
@@ -263,7 +263,7 @@ h.On(webhook.EventMessageReceived, func(ctx context.Context, e webhook.Event) er
     return nil
 })
 
-http.Handle("/webhooks/omnistream", h)
+http.Handle("/webhooks/chatqus", h)
 ```
 
 `On` registers a callback per `EventType`
@@ -311,7 +311,7 @@ err := client.Request(ctx, http.MethodPatch, "/api/campaigns/"+id,
     nil,                                   // query
     map[string]string{"name": "renewals"}, // body
     &updated,                              // decoded into
-    omnistream.WithIdempotencyKey(key),
+    chatqus.WithIdempotencyKey(key),
 )
 ```
 
@@ -360,7 +360,7 @@ the SDK did not write, and it asserts on decoded field values rather than on
 `err == nil`.
 
 ```bash
-OMNISTREAM_API_KEY=os_... OMNISTREAM_BASE_URL=https://your-host make smoke
+CHATQUS_API_KEY=os_... CHATQUS_BASE_URL=https://your-host make smoke
 ```
 
 It exercises every typed service read-only. Pass `SEND=1` to additionally

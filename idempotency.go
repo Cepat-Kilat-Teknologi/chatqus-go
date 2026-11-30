@@ -1,4 +1,4 @@
-package omnistream
+package chatqus
 
 import (
 	"crypto/rand"
@@ -10,7 +10,7 @@ import (
 func NewIdempotencyKey() (string, error) {
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {
-		return "", fmt.Errorf("omnistream: generate idempotency key: %w", err)
+		return "", fmt.Errorf("chatqus: generate idempotency key: %w", err)
 	}
 	b[6] = (b[6] & 0x0f) | 0x40 // version 4
 	b[8] = (b[8] & 0x3f) | 0x80 // RFC 4122 variant

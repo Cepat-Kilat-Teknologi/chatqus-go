@@ -1,4 +1,4 @@
-// Package webhook verifies and dispatches OmniStream outgoing webhooks.
+// Package webhook verifies and dispatches Chatqus outgoing webhooks.
 //
 // The gateway signs each delivery with HMAC-SHA256 over the exact request
 // body. Always verify before parsing: the body is untrusted until then.
@@ -8,22 +8,47 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"net/http"
 	"strings"
 )
 
-// Signature headers set by the OmniStream webhook dispatcher.
+// Headers set by the Chatqus webhook dispatcher.
 const (
 	// SignatureHeader carries the primary signature, formatted as
 	// "sha256=<hex>". During a secret rotation it is signed with the new
 	// secret.
-	SignatureHeader = "X-Omnistream-Signature"
+	SignatureHeader = "X-Chatqus-Signature"
 	// SignaturePreviousHeader is present only during a secret rotation, and
 	// is signed with the old secret so consumers that have not yet switched
 	// keep verifying.
-	SignaturePreviousHeader = "X-Omnistream-Signature-Previous"
+	SignaturePreviousHeader = "X-Chatqus-Signature-Previous"
 	// EventHeader names the event type of the delivery.
-	EventHeader = "X-Omnistream-Event"
+	EventHeader = "X-Chatqus-Event"
+
+	// LegacySignatureHeader is the pre-rename name of SignatureHeader. The
+	// server still sends it with the same value during the transition;
+	// [Signatures] falls back to it.
+	LegacySignatureHeader = "X-Omnistream-Signature"
+	// LegacySignaturePreviousHeader is the pre-rename name of
+	// SignaturePreviousHeader.
+	LegacySignaturePreviousHeader = "X-Omnistream-Signature-Previous"
 )
+
+// Signatures returns the primary and previous signatures of a delivery. Each
+// is read from its X-Chatqus-* header, or from the pre-rename X-Omnistream-*
+// header when that one is absent, so a receiver keeps verifying against a
+// server on either side of the rename.
+func Signatures(h http.Header) (current, previous string) {
+	current = h.Get(SignatureHeader)
+	if current == "" {
+		current = h.Get(LegacySignatureHeader)
+	}
+	previous = h.Get(SignaturePreviousHeader)
+	if previous == "" {
+		previous = h.Get(LegacySignaturePreviousHeader)
+	}
+	return current, previous
+}
 
 const signaturePrefix = "sha256="
 

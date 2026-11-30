@@ -1,4 +1,4 @@
-// Command receive_webhook serves an OmniStream webhook endpoint that logs
+// Command receive_webhook serves an Chatqus webhook endpoint that logs
 // inbound customer messages and failed deliveries.
 package main
 
@@ -8,14 +8,14 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/Cepat-Kilat-Teknologi/omnistream-go/webhook"
+	"github.com/Cepat-Kilat-Teknologi/chatqus-go/webhook"
 )
 
 func main() {
 	// NewHandler rejects an empty secret, so an unset environment variable is
 	// caught here rather than 401-ing every delivery until the dispatcher
 	// suspends the webhook.
-	h, err := webhook.NewHandler(os.Getenv("OMNISTREAM_WEBHOOK_SECRET"))
+	h, err := webhook.NewHandler(os.Getenv("CHATQUS_WEBHOOK_SECRET"))
 	if err != nil {
 		log.Fatalf("build handler: %v", err)
 	}
@@ -41,7 +41,7 @@ func main() {
 		return nil
 	})
 
-	http.Handle("/webhooks/omnistream", h)
+	http.Handle("/webhooks/chatqus", h)
 
 	addr := ":8080"
 	log.Printf("listening on %s", addr)

@@ -1,7 +1,24 @@
 # Changelog
 
-## Unreleased
+## v0.2.0 — 2026-12-01
 
+Renamed with the product: the module is now
+`github.com/Cepat-Kilat-Teknologi/chatqus-go` and the package `chatqus`.
+Breaking for importers; the API is otherwise unchanged.
+
+- Module path `github.com/Cepat-Kilat-Teknologi/omnistream-go` becomes
+  `github.com/Cepat-Kilat-Teknologi/chatqus-go`, and package `omnistream`
+  becomes `chatqus` (`chatqus.NewClient`). Error messages start with
+  `chatqus:` and the default User-Agent is `chatqus-go/<version>`.
+- Webhooks: `SignatureHeader`, `SignaturePreviousHeader` and `EventHeader` are
+  now `X-Chatqus-*`. `webhook.Signatures` reads them and falls back to the
+  pre-rename `X-Omnistream-*` headers (`LegacySignatureHeader`,
+  `LegacySignaturePreviousHeader`), which `webhook.Handler` uses, so a
+  receiver works with servers on either side of the rename. Code that reads
+  `r.Header.Get(webhook.SignatureHeader)` directly should switch to
+  `webhook.Signatures`.
+- Examples and `make smoke` read `CHATQUS_API_KEY`, `CHATQUS_BASE_URL` and
+  `CHATQUS_WEBHOOK_SECRET`.
 - `TemplateListParams.IntegrationAccountID` lists only the templates of that
   WhatsApp account's Business Account (`integration_account_id` query). Needs a
   server that supports the filter; an older one ignores it and returns every

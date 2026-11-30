@@ -39,7 +39,7 @@ func newTestHandler(t *testing.T, secret string, opts ...HandlerOption) *Handler
 // signedRequest builds a POST carrying a correctly signed body.
 func signedRequest(t *testing.T, body, secret string) *http.Request {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodPost, "/webhooks/omnistream", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "/webhooks/chatqus", strings.NewReader(body))
 	req.Header.Set(SignatureHeader, computeSignature([]byte(body), secret))
 	return req
 }
@@ -115,7 +115,7 @@ func TestNewHandlerAppliesOptions(t *testing.T) {
 func TestHandlerRejectsNonPost(t *testing.T) {
 	h := newTestHandler(t, testSecret)
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/webhooks/omnistream", nil))
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/webhooks/chatqus", nil))
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Errorf("status = %d, want 405", rec.Code)
 	}
@@ -129,7 +129,7 @@ func TestHandlerRejectsBadSignatureWithoutParsing(t *testing.T) {
 		return nil
 	})
 
-	req := httptest.NewRequest(http.MethodPost, "/webhooks/omnistream", strings.NewReader(samplePayload))
+	req := httptest.NewRequest(http.MethodPost, "/webhooks/chatqus", strings.NewReader(samplePayload))
 	req.Header.Set(SignatureHeader, "sha256=deadbeef")
 
 	rec := httptest.NewRecorder()
@@ -145,7 +145,7 @@ func TestHandlerRejectsBadSignatureWithoutParsing(t *testing.T) {
 
 func TestHandlerRejectsMissingSignature(t *testing.T) {
 	h := newTestHandler(t, testSecret)
-	req := httptest.NewRequest(http.MethodPost, "/webhooks/omnistream", strings.NewReader(samplePayload))
+	req := httptest.NewRequest(http.MethodPost, "/webhooks/chatqus", strings.NewReader(samplePayload))
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusUnauthorized {
@@ -161,7 +161,7 @@ func TestHandlerAcceptsPreviousSignatureDuringRotation(t *testing.T) {
 		return nil
 	})
 
-	req := httptest.NewRequest(http.MethodPost, "/webhooks/omnistream", strings.NewReader(samplePayload))
+	req := httptest.NewRequest(http.MethodPost, "/webhooks/chatqus", strings.NewReader(samplePayload))
 	req.Header.Set(SignatureHeader, computeSignature([]byte(samplePayload), "new-secret"))
 	req.Header.Set(SignaturePreviousHeader, computeSignature([]byte(samplePayload), "old-secret"))
 
@@ -173,6 +173,29 @@ func TestHandlerAcceptsPreviousSignatureDuringRotation(t *testing.T) {
 	}
 	if !called {
 		t.Error("callback did not run for a payload signed with the old secret")
+	}
+}
+
+// A server from before the rename signs only the X-Omnistream-* headers.
+func TestHandlerAcceptsLegacySignatureHeader(t *testing.T) {
+	called := false
+	h := newTestHandler(t, testSecret)
+	h.OnAny(func(ctx context.Context, e Event) error {
+		called = true
+		return nil
+	})
+
+	req := httptest.NewRequest(http.MethodPost, "/webhooks/chatqus", strings.NewReader(samplePayload))
+	req.Header.Set(LegacySignatureHeader, computeSignature([]byte(samplePayload), testSecret))
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusNoContent {
+		t.Errorf("status = %d, want 204", rec.Code)
+	}
+	if !called {
+		t.Error("callback did not run for a delivery signed only in the legacy header")
 	}
 }
 

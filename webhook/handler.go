@@ -94,9 +94,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !VerifyWithRotation(body, h.secret,
-		r.Header.Get(SignatureHeader),
-		r.Header.Get(SignaturePreviousHeader)) {
+	current, previous := Signatures(r.Header)
+	if !VerifyWithRotation(body, h.secret, current, previous) {
 		http.Error(w, "invalid signature", http.StatusUnauthorized)
 		return
 	}

@@ -1,4 +1,4 @@
-package omnistream
+package chatqus
 
 import (
 	"context"
@@ -94,8 +94,8 @@ func TestGetSendsAuthAndDecodes(t *testing.T) {
 	if gotAccept != "application/json" {
 		t.Errorf("Accept = %q, want application/json", gotAccept)
 	}
-	if !strings.HasPrefix(gotUA, "omnistream-go/") {
-		t.Errorf("User-Agent = %q, want a omnistream-go/ prefix", gotUA)
+	if !strings.HasPrefix(gotUA, "chatqus-go/") {
+		t.Errorf("User-Agent = %q, want a chatqus-go/ prefix", gotUA)
 	}
 	if gotPath != "/api/conversations" {
 		t.Errorf("path = %q, want /api/conversations", gotPath)
@@ -123,7 +123,7 @@ func TestWithUserAgentAppends(t *testing.T) {
 	if err := c.Get(context.Background(), "/api/ping", nil, nil); err != nil {
 		t.Fatalf("Get: %v", err)
 	}
-	if !strings.HasPrefix(gotUA, "omnistream-go/") || !strings.HasSuffix(gotUA, "billing-sync/1.4") {
+	if !strings.HasPrefix(gotUA, "chatqus-go/") || !strings.HasSuffix(gotUA, "billing-sync/1.4") {
 		t.Errorf("User-Agent = %q, want the SDK agent followed by the custom one", gotUA)
 	}
 }
