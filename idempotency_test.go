@@ -33,20 +33,38 @@ func TestNewIdempotencyKeyIsRandom(t *testing.T) {
 	}
 }
 
-func TestWithIdempotencyKeySetsHeader(t *testing.T) {
-	var got string
+// The server reads no Idempotency-Key header, so none is sent, even when the
+// option is given to a call that is not a message send.
+func TestWithIdempotencyKeySendsNoHeader(t *testing.T) {
+	var present bool
 	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		got = r.Header.Get("Idempotency-Key")
+		_, present = r.Header["Idempotency-Key"]
 		_, _ = w.Write([]byte(`{}`))
 	})
 
 	err := c.Post(context.Background(), "/api/thing", map[string]string{"a": "b"}, nil,
-		WithIdempotencyKey("key-123"))
+		WithIdempotencyKey(testSendKey))
 	if err != nil {
 		t.Fatalf("Post: %v", err)
 	}
-	if got != "key-123" {
-		t.Errorf("Idempotency-Key = %q, want key-123", got)
+	if present {
+		t.Error("Idempotency-Key header sent; the server reads none")
+	}
+}
+
+func TestIsClientMessageID(t *testing.T) {
+	cases := map[string]bool{
+		testSendKey:                            true,
+		"5F0C8A52-9A1E-4D63-8F1B-2C4D6E8FA0B1": true,
+		"00000000-0000-0000-0000-000000000000": false, // the server refuses the nil UUID
+		"key-123":                              false,
+		"5f0c8a529a1e4d638f1b2c4d6e8fa0b1":     false, // unhyphenated: not sent
+		"":                                     false,
+	}
+	for key, want := range cases {
+		if got := isClientMessageID(key); got != want {
+			t.Errorf("isClientMessageID(%q) = %v, want %v", key, got, want)
+		}
 	}
 }
 

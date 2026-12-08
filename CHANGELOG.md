@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased (v0.3.0)
+
+Retries no longer risk sending a message twice. Behaviour changes for every
+caller of `WithIdempotencyKey`.
+
+- `WithIdempotencyKey` used to send an `Idempotency-Key` header, which the
+  server does not read, and made any request retry after a network error or a
+  `5xx`. A retried send could therefore reach the customer twice. Now no header
+  is sent, and only `Conversations.SendMessage` uses the key: a UUID key becomes
+  the body's `client_message_id`, which the server deduplicates on. A key that
+  is not a UUID, or the nil UUID, is not sent.
+- New `SendMessageRequest.ClientMessageID`; a value set there wins over the key.
+- Only a `GET` or a send carrying a `client_message_id` is retried after a
+  network error or a `5xx`; such a send also waits out a `409`
+  `send_in_progress`. Any other `POST`, `PATCH` or `DELETE` is no longer
+  retried then, even with a key.
+- A `429` is retried only when it carries `Retry-After` (the rate limiter's).
+  One without it (an hourly quota, an OTP cooldown, a login lockout) is
+  returned at once.
+- A `Retry-After` over 60 seconds is returned to the caller instead of being
+  waited out.
+
 ## v0.2.0 — 2026-12-01
 
 Renamed with the product: the module is now

@@ -91,10 +91,14 @@ Failed requests are retried automatically with exponential backoff and full
 jitter. The retry rule depends on the method:
 
 - `GET` retries on network errors and `5xx` responses.
-- Any other method (`POST`, `DELETE`, ...) retries **only** if the request
-  carries an idempotency key — otherwise a retry could duplicate the effect.
-- `429 Too Many Requests` always retries, regardless of method, and honours
-  the `Retry-After` header when present.
+- Any other method (`POST`, `PATCH`, `DELETE`, ...) does not, because the
+  server may already have done it. The one exception is a message send with a
+  `client_message_id` (see [Idempotency](#idempotency)).
+- `429 Too Many Requests` retries for every method when it carries
+  `Retry-After`, after that wait. A `429` without one is a quota or a lockout
+  that an early retry cannot pass, so it is returned at once.
+- A `Retry-After` longer than 60 seconds is not waited out: the error is
+  returned at once.
 
 ```go
 client, err := chatqus.NewClient(apiKey,
@@ -120,8 +124,12 @@ still reports `NetworkError.TimedOut == true`.
 
 ### Idempotency
 
-Pass an idempotency key so a `POST` can be safely retried on transient
-failures:
+The server deduplicates one request: a message send, by the body's
+`client_message_id`. A repeat of a send that already went out gets the stored
+message back instead of a second copy. Pass a UUID key with
+`WithIdempotencyKey` to `SendMessage` and it becomes the `client_message_id`
+(unless `SendMessageRequest.ClientMessageID` is already set). The send is then
+retried after a network error, a `5xx`, or a `409` `send_in_progress`:
 
 ```go
 key, err := chatqus.NewIdempotencyKey()
@@ -134,6 +142,12 @@ msg, err := client.Conversations.SendMessage(ctx, convID,
     chatqus.WithIdempotencyKey(key),
 )
 ```
+
+The server reads no `Idempotency-Key` header, so every other call ignores
+`WithIdempotencyKey`. A key that is not a UUID is not sent, and that send is not
+retried. Before v0.3.0 the key went out as an `Idempotency-Key` header and made
+any request retry after a network error or a `5xx`, which could send a message
+twice.
 
 `WithRequestRetries` overrides the client's retry count for a single call.
 
@@ -311,13 +325,11 @@ err := client.Request(ctx, http.MethodPatch, "/api/campaigns/"+id,
     nil,                                   // query
     map[string]string{"name": "renewals"}, // body
     &updated,                              // decoded into
-    chatqus.WithIdempotencyKey(key),
 )
 ```
 
-`Request` runs the full pipeline — auth, retries, idempotency, typed errors.
-Like the named verbs, it retries a non-`GET` only when the call carries an
-idempotency key.
+`Request` runs the full pipeline — auth, retries, typed errors. Like the
+named verbs, it retries a non-`GET` only on a `429` with `Retry-After`.
 
 `Do` sends a caller-built `*http.Request` with auth attached and returns the
 raw `*http.Response`, for streaming or non-JSON endpoints. It needs an absolute

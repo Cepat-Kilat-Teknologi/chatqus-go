@@ -158,6 +158,10 @@ type RequestOption func(*requestConfig)
 type requestConfig struct {
 	idempotencyKey string
 	maxRetries     *int
+	// repeatable marks a request the server deduplicates, so a network error,
+	// a 5xx or a 409 send_in_progress may be retried. Only SendMessage sets
+	// it, for a send that carries a client_message_id.
+	repeatable bool
 }
 
 func newRequestConfig(opts []RequestOption) *requestConfig {
@@ -168,11 +172,26 @@ func newRequestConfig(opts []RequestOption) *requestConfig {
 	return cfg
 }
 
-// WithIdempotencyKey attaches an Idempotency-Key header. It also makes the
-// request retryable: without a key, a non-GET request is never retried,
-// because a retry could duplicate the effect.
+// WithIdempotencyKey makes Conversations.SendMessage safe to retry. key must
+// be a UUID, as NewIdempotencyKey returns: the send carries it as the body's
+// client_message_id, the key the server deduplicates sends on, unless the
+// request already sets ClientMessageID. A key that is not a UUID is not sent,
+// and that send is not retried.
+//
+// The server reads no Idempotency-Key header and deduplicates no other
+// request, so every other call ignores this option, and a non-GET request is
+// never retried after a network error or a 5xx: the server may have done it.
+// Before v0.3.0 the key went out as an Idempotency-Key header and made any
+// request retryable, which could send a message twice.
 func WithIdempotencyKey(key string) RequestOption {
 	return func(cfg *requestConfig) { cfg.idempotencyKey = key }
+}
+
+// repeatableSend marks the request as one the server deduplicates (see
+// requestConfig.repeatable). It is unexported: only SendMessage knows when a
+// repeat is safe.
+func repeatableSend() RequestOption {
+	return func(cfg *requestConfig) { cfg.repeatable = true }
 }
 
 // WithRequestRetries overrides the client's retry count for one request. Zero
@@ -201,8 +220,8 @@ func (c *Client) BaseURL() string { return c.baseURL }
 //
 // path is appended to the client's base URL and must begin with a slash. Pass
 // a nil query, a nil body, or a nil out to omit any of them. Retries follow the
-// same rules as the named verbs: methods other than GET are retried only when
-// the call carries WithIdempotencyKey.
+// same rules as the named verbs (see retry.go): every method on a 429 with a
+// Retry-After, and only GET after a network error or a 5xx.
 func (c *Client) Request(ctx context.Context, method, path string, query url.Values, body, out any, opts ...RequestOption) error {
 	return c.do(ctx, method, path, query, body, out, newRequestConfig(opts))
 }
@@ -214,7 +233,8 @@ func (c *Client) Get(ctx context.Context, path string, query url.Values, out any
 }
 
 // Post performs a POST request with a JSON body and decodes the response into
-// out. Supply WithIdempotencyKey to make the request safe to retry.
+// out. It is not retried after a network error or a 5xx; to send a message
+// that is, use Conversations.SendMessage with WithIdempotencyKey.
 func (c *Client) Post(ctx context.Context, path string, body, out any, opts ...RequestOption) error {
 	return c.Request(ctx, http.MethodPost, path, nil, body, out, opts...)
 }
@@ -280,7 +300,7 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 			return err
 		}
 
-		if attempt < maxRetries && retryableStatus(status, method, cfg) && ctx.Err() == nil {
+		if attempt < maxRetries && retryableStatus(status, method, cfg, header, respBody) && ctx.Err() == nil {
 			delay, ok := retryAfter(header)
 			if !ok {
 				delay = c.backoff(attempt)
@@ -314,9 +334,6 @@ func (c *Client) attempt(ctx context.Context, method, endpoint string, payload [
 	req.Header.Set("User-Agent", c.userAgent)
 	if payload != nil {
 		req.Header.Set("Content-Type", "application/json")
-	}
-	if cfg.idempotencyKey != "" {
-		req.Header.Set("Idempotency-Key", cfg.idempotencyKey)
 	}
 
 	resp, err := c.httpClient.Do(req)

@@ -64,29 +64,26 @@ func TestAPIKeysRevoke(t *testing.T) {
 }
 
 // Create and SendMessage take RequestOptions and Client.Delete supports them;
-// Revoke dropped them on the floor, so an idempotency key could not be
-// attached and the DELETE stayed unretryable.
+// Revoke once dropped them on the floor. WithRequestRetries(0) reaching the
+// request proves they now pass through: the rate-limited DELETE is not retried.
 func TestAPIKeysRevokeAcceptsRequestOptions(t *testing.T) {
-	var gotKey string
 	var attempts int
 	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		attempts++
-		gotKey = r.Header.Get("Idempotency-Key")
 		if attempts == 1 {
-			w.WriteHeader(http.StatusServiceUnavailable)
+			w.Header().Set("Retry-After", "0")
+			w.WriteHeader(http.StatusTooManyRequests)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
 
-	if err := c.APIKeys.Revoke(context.Background(), "k1", WithIdempotencyKey("revoke-1")); err != nil {
-		t.Fatalf("Revoke: %v", err)
+	err := c.APIKeys.Revoke(context.Background(), "k1", WithRequestRetries(0))
+	if !IsRateLimited(err) {
+		t.Fatalf("err = %v, want the 429 returned unretried", err)
 	}
-	if gotKey != "revoke-1" {
-		t.Errorf("Idempotency-Key = %q, want revoke-1", gotKey)
-	}
-	if attempts != 2 {
-		t.Errorf("attempts = %d, want 2 — a keyed DELETE must be retried after a 503", attempts)
+	if attempts != 1 {
+		t.Errorf("attempts = %d, want 1 — WithRequestRetries(0) must reach the request", attempts)
 	}
 }
 

@@ -2,6 +2,7 @@ package chatqus
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/url"
 	"testing"
@@ -155,23 +156,30 @@ func TestConversationsMessagesPropagatesError(t *testing.T) {
 }
 
 func TestConversationsSendMessage(t *testing.T) {
-	var gotMethod, gotPath, gotKey string
+	var gotMethod, gotPath, gotBody string
+	var keyHeaderSent bool
 	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		gotMethod, gotPath = r.Method, r.URL.Path
-		gotKey = r.Header.Get("Idempotency-Key")
+		_, keyHeaderSent = r.Header["Idempotency-Key"]
+		raw, _ := io.ReadAll(r.Body)
+		gotBody = string(raw)
 		_, _ = w.Write([]byte(`{"conversation_id":"c1","direction":"outbound","type":"text","content":{"text":"halo"},"status":"pending","created_at":"2026-08-03T07:00:00Z"}`))
 	})
 
 	msg, err := c.Conversations.SendMessage(context.Background(), "c1", TextMessage("halo"),
-		WithIdempotencyKey("key-9"))
+		WithIdempotencyKey(testSendKey))
 	if err != nil {
 		t.Fatalf("SendMessage: %v", err)
 	}
 	if gotMethod != http.MethodPost || gotPath != "/api/conversations/c1/messages" {
 		t.Errorf("request = %s %s, want POST /api/conversations/c1/messages", gotMethod, gotPath)
 	}
-	if gotKey != "key-9" {
-		t.Errorf("Idempotency-Key = %q, want key-9", gotKey)
+	want := `{"type":"text","content":{"text":"halo"},"client_message_id":"` + testSendKey + `"}`
+	if gotBody != want {
+		t.Errorf("body = %s, want %s — the key travels as client_message_id", gotBody, want)
+	}
+	if keyHeaderSent {
+		t.Error("Idempotency-Key header sent; the server reads none")
 	}
 	if text, ok := msg.Text(); !ok || text != "halo" {
 		t.Errorf("msg.Text() = (%q, %v), want (\"halo\", true)", text, ok)

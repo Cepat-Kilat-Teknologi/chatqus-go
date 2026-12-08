@@ -257,6 +257,11 @@ type SendMessageRequest struct {
 	// Content is free-form JSON matching Type. Build it with TextMessage or
 	// ImageMessage, or marshal your own.
 	Content json.RawMessage `json:"content"`
+	// ClientMessageID is your own UUID for this send. A repeat with the same
+	// id gets back the message the first request stored, not a second copy,
+	// so SendMessage retries a send that has one. WithIdempotencyKey fills it
+	// in when empty.
+	ClientMessageID string `json:"client_message_id,omitempty"`
 }
 
 // TextMessage builds a plain-text send request.
