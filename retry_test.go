@@ -283,6 +283,27 @@ func TestLongRetryAfterIsNotWaitedOut(t *testing.T) {
 	}
 }
 
+// A Retry-After too large for time.Duration must not overflow into a negative
+// wait, which would retry at once.
+func TestHugeRetryAfterIsReturnedNotRetried(t *testing.T) {
+	var calls atomic.Int32
+	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		w.Header().Set("Retry-After", "9223372037")
+		w.WriteHeader(http.StatusTooManyRequests)
+	})
+
+	if err := c.Get(context.Background(), "/api/thing", nil, nil); !IsRateLimited(err) {
+		t.Fatalf("err = %v, want the 429 returned", err)
+	}
+	if got := calls.Load(); got != 1 {
+		t.Errorf("calls = %d, want 1", got)
+	}
+	if d, ok := retryAfter(http.Header{"Retry-After": {"9223372037"}}); !ok || d <= maxRetryAfter {
+		t.Errorf("retryAfter = (%v, %v), want more than %v", d, ok, maxRetryAfter)
+	}
+}
+
 func TestRetryableStatusHonoursAMinuteOfRetryAfter(t *testing.T) {
 	header := http.Header{"Retry-After": {"60"}}
 	if !retryableStatus(http.StatusServiceUnavailable, http.MethodGet, &requestConfig{}, header, nil) {

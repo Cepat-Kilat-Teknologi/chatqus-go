@@ -74,6 +74,10 @@ func isSendInProgress(status int, body []byte) bool {
 }
 
 // retryAfter parses a Retry-After header expressed in seconds.
+//
+// A value past maxRetryAfter is reported as maxRetryAfter plus a second, not
+// converted: seconds this large overflow time.Duration into a negative wait,
+// which would read as "retry at once".
 func retryAfter(h http.Header) (time.Duration, bool) {
 	raw := h.Get("Retry-After")
 	if raw == "" {
@@ -82,6 +86,9 @@ func retryAfter(h http.Header) (time.Duration, bool) {
 	seconds, err := strconv.Atoi(raw)
 	if err != nil || seconds < 0 {
 		return 0, false
+	}
+	if seconds > int(maxRetryAfter/time.Second) {
+		return maxRetryAfter + time.Second, true
 	}
 	return time.Duration(seconds) * time.Second, true
 }

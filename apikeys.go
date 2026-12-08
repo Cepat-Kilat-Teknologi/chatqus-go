@@ -30,9 +30,9 @@ func (s *APIKeysService) Create(ctx context.Context, req CreateAPIKeyRequest, op
 
 // Revoke permanently disables an API key.
 //
-// Revoking is idempotent server-side, but a WithIdempotencyKey option still
-// makes the DELETE eligible for retry after a transient failure, which it
-// otherwise is not.
+// It accepts RequestOptions such as WithRequestRetries. Like any DELETE it is
+// retried only on a 429 with a Retry-After, never after a network error or a
+// 5xx, and WithIdempotencyKey does not change that.
 func (s *APIKeysService) Revoke(ctx context.Context, id string, opts ...RequestOption) error {
 	return s.client.Delete(ctx, "/api/api-keys/"+url.PathEscape(id), nil, opts...)
 }
