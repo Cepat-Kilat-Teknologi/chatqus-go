@@ -161,10 +161,11 @@ func TestPostSendsJSONBody(t *testing.T) {
 // The API has many PATCH endpoints and no typed helper reaches them; the named
 // verbs cover only GET, POST, and DELETE.
 func TestRequestSendsArbitraryMethodWithQueryAndBody(t *testing.T) {
-	var gotMethod, gotPath, gotQuery, gotBody, gotIdempotencyKey string
+	var gotMethod, gotPath, gotQuery, gotBody string
+	var keyHeaderSent bool
 	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		gotMethod, gotPath, gotQuery = r.Method, r.URL.Path, r.URL.RawQuery
-		gotIdempotencyKey = r.Header.Get("Idempotency-Key")
+		_, keyHeaderSent = r.Header["Idempotency-Key"]
 		buf := new(strings.Builder)
 		_, _ = io.Copy(buf, r.Body)
 		gotBody = buf.String()
@@ -193,33 +194,53 @@ func TestRequestSendsArbitraryMethodWithQueryAndBody(t *testing.T) {
 	if gotBody != `{"name":"renewals"}` {
 		t.Errorf("body = %s, want the marshalled map", gotBody)
 	}
-	if gotIdempotencyKey != "patch-1" {
-		t.Errorf("Idempotency-Key = %q, want patch-1", gotIdempotencyKey)
+	if keyHeaderSent {
+		t.Error("Idempotency-Key header sent; the server reads none")
 	}
 	if out.Name != "renewals" {
 		t.Errorf("out = %+v, want the decoded response", out)
 	}
 }
 
-// Request runs the full pipeline, retries included, not just a bare round trip.
+// Request runs the full pipeline, retries included, not just a bare round trip:
+// a PATCH is retried on a rate limit, as the named verbs are.
 func TestRequestRetriesLikeTheNamedVerbs(t *testing.T) {
 	var attempts int
 	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		attempts++
 		if attempts == 1 {
-			w.WriteHeader(http.StatusServiceUnavailable)
+			w.Header().Set("Retry-After", "0")
+			w.WriteHeader(http.StatusTooManyRequests)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
 
-	err := c.Request(context.Background(), http.MethodPatch, "/api/campaigns/cmp-1", nil, nil, nil,
-		WithIdempotencyKey("patch-1"))
+	err := c.Request(context.Background(), http.MethodPatch, "/api/campaigns/cmp-1", nil, nil, nil)
 	if err != nil {
 		t.Fatalf("Request: %v", err)
 	}
 	if attempts != 2 {
-		t.Errorf("attempts = %d, want 2 — an idempotent PATCH must be retried after a 503", attempts)
+		t.Errorf("attempts = %d, want 2 — a rate-limited PATCH must be retried after Retry-After", attempts)
+	}
+}
+
+// An idempotency key no longer makes a non-GET retryable: the server
+// deduplicates nothing but a message send, so a 503 PATCH may have been done.
+func TestRequestWithIdempotencyKeyIsNotRetriedOnServerError(t *testing.T) {
+	var attempts int
+	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		attempts++
+		w.WriteHeader(http.StatusServiceUnavailable)
+	})
+
+	err := c.Request(context.Background(), http.MethodPatch, "/api/campaigns/cmp-1", nil, nil, nil,
+		WithIdempotencyKey("5f0c8a52-9a1e-4d63-8f1b-2c4d6e8fa0b1"))
+	if !IsServerError(err) {
+		t.Fatalf("err = %v, want the 503", err)
+	}
+	if attempts != 1 {
+		t.Errorf("attempts = %d, want 1", attempts)
 	}
 }
 
@@ -522,23 +543,25 @@ func TestWithHTTPClientUsesSuppliedTransport(t *testing.T) {
 }
 
 func TestRequestOptionIsAppliedToAttempt(t *testing.T) {
-	var gotIdempotencyKey string
+	var attempts int
 	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		gotIdempotencyKey = r.Header.Get("Idempotency-Key")
+		attempts++
+		if attempts == 1 {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
 		w.WriteHeader(http.StatusNoContent)
 	})
 
-	// A locally built RequestOption stands in for WithIdempotencyKey, so this
-	// exercises only that newRequestConfig applies whatever options it is
-	// given, independently of what any particular option does.
-	setIdempotencyKey := func(key string) RequestOption {
-		return func(cfg *requestConfig) { cfg.idempotencyKey = key }
-	}
-	if err := c.Post(context.Background(), "/api/conversations/c1/messages", nil, nil, setIdempotencyKey("abc-123")); err != nil {
+	// A locally built RequestOption, so this exercises only that
+	// newRequestConfig applies whatever options it is given, independently of
+	// what any particular exported option does.
+	markRepeatable := func(cfg *requestConfig) { cfg.repeatable = true }
+	if err := c.Post(context.Background(), "/api/conversations/c1/messages", nil, nil, markRepeatable); err != nil {
 		t.Fatalf("Post: %v", err)
 	}
-	if gotIdempotencyKey != "abc-123" {
-		t.Errorf("Idempotency-Key = %q, want abc-123", gotIdempotencyKey)
+	if attempts != 2 {
+		t.Errorf("attempts = %d, want 2 — the option must have marked the POST repeatable", attempts)
 	}
 }
 

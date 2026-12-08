@@ -97,9 +97,22 @@ func (s *ConversationsService) Messages(ctx context.Context, id string, params *
 	return &out, nil
 }
 
-// SendMessage queues an outbound message. Pass WithIdempotencyKey so a
-// transient failure can be retried without sending twice.
+// SendMessage queues an outbound message. Pass WithIdempotencyKey (or set
+// req.ClientMessageID) so a transient failure can be retried without sending
+// twice: such a send is retried after a network error, a 5xx or a 409
+// send_in_progress, and the server answers a repeat of a send that already
+// went out with the stored message. Without one, only a 429 with a
+// Retry-After is retried.
 func (s *ConversationsService) SendMessage(ctx context.Context, id string, req SendMessageRequest, opts ...RequestOption) (*Message, error) {
+	if req.ClientMessageID == "" {
+		if key := newRequestConfig(opts).idempotencyKey; isClientMessageID(key) {
+			req.ClientMessageID = key
+		}
+	}
+	if req.ClientMessageID != "" {
+		// A full slice expression, so the caller's backing array is never written.
+		opts = append(opts[:len(opts):len(opts)], repeatableSend())
+	}
 	var out Message
 	path := "/api/conversations/" + url.PathEscape(id) + "/messages"
 	if err := s.client.Post(ctx, path, req, &out, opts...); err != nil {

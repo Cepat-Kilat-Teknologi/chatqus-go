@@ -2,6 +2,7 @@ package chatqus
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"math/rand/v2"
 	"net/http"
@@ -12,6 +13,10 @@ import (
 const (
 	retryBaseDelay = 200 * time.Millisecond
 	retryMaxDelay  = 5 * time.Second
+	// maxRetryAfter is the longest Retry-After a request waits out. A longer
+	// one (a quota, an outage) is returned to the caller at once instead of
+	// holding the call for that long.
+	maxRetryAfter = 60 * time.Second
 )
 
 // defaultBackoff returns an exponentially growing delay with full jitter,
@@ -24,20 +29,48 @@ func defaultBackoff(attempt int) time.Duration {
 	return time.Duration(rand.Int64N(int64(ceiling) + 1))
 }
 
-// retryableMethod reports whether a failed attempt of this method may be
-// repeated. GET is always safe; anything else needs an idempotency key so the
-// server can collapse the duplicate.
+// retryableMethod reports whether a request may be repeated after a network
+// error, a 5xx or a 409 send_in_progress: a GET, or a send the server
+// deduplicates by its client_message_id. Nothing else can be told apart from
+// a request the server already carried out.
 func retryableMethod(method string, cfg *requestConfig) bool {
-	return method == http.MethodGet || cfg.idempotencyKey != ""
+	return method == http.MethodGet || cfg.repeatable
 }
 
-// retryableStatus reports whether a response status warrants another attempt.
-// 429 always does; 5xx does only for methods that are safe to repeat.
-func retryableStatus(status int, method string, cfg *requestConfig) bool {
-	if status == http.StatusTooManyRequests {
-		return true
+// retryableStatus reports whether an error response warrants another attempt.
+//
+// A Retry-After longer than maxRetryAfter is never waited out. A 429 is
+// retried, for every method, only with a Retry-After: the rate limiter sends
+// one, while a quota or a lockout answers without one and an early retry
+// cannot pass it. A 5xx or a 409 send_in_progress is retried only for a
+// request retryableMethod allows.
+func retryableStatus(status int, method string, cfg *requestConfig, header http.Header, body []byte) bool {
+	wait, hasWait := retryAfter(header)
+	if hasWait && wait > maxRetryAfter {
+		return false
 	}
-	return status >= 500 && status < 600 && retryableMethod(method, cfg)
+	if status == http.StatusTooManyRequests {
+		return hasWait
+	}
+	if !retryableMethod(method, cfg) {
+		return false
+	}
+	return (status >= 500 && status < 600) || isSendInProgress(status, body)
+}
+
+// isSendInProgress reports the server's 409 with error.reason
+// "send_in_progress": a send with the same client_message_id is still being
+// stored, and asking again after Retry-After gets its result.
+func isSendInProgress(status int, body []byte) bool {
+	if status != http.StatusConflict {
+		return false
+	}
+	var envelope struct {
+		Error struct {
+			Reason string `json:"reason"`
+		} `json:"error"`
+	}
+	return json.Unmarshal(body, &envelope) == nil && envelope.Error.Reason == "send_in_progress"
 }
 
 // retryAfter parses a Retry-After header expressed in seconds.
