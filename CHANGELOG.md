@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (v0.3.0)
+## v0.3.0 — 2026-12-09
 
 Retries no longer risk sending a message twice. Behaviour changes for every
 caller of `WithIdempotencyKey`.
